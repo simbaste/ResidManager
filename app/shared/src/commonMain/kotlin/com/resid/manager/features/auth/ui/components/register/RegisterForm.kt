@@ -48,10 +48,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.resid.manager.ui.components.AppDatePickerField
 import com.resid.manager.ui.components.PhoneTextField
+import com.resid.manager.ui.theme.ResidTheme
 import com.resid.manager.ui.theme.residColors
 
 /**
@@ -59,6 +61,7 @@ import com.resid.manager.ui.theme.residColors
  */
 @Composable
 fun RegisterForm(
+    modifier: Modifier = Modifier,
     firstName: String,
     lastName: String,
     birthDate: String,
@@ -77,7 +80,6 @@ fun RegisterForm(
     onPasswordChanged: (String) -> Unit,
     onTogglePasswordVisibility: () -> Unit,
     onSubmit: () -> Unit,
-    modifier: Modifier = Modifier
 ) {
     var confirmPassword by remember { mutableStateOf("") }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
@@ -358,6 +360,7 @@ fun RegisterForm(
 
 @Composable
 private fun RegisterTextField(
+    modifier: Modifier = Modifier,
     label: String,
     value: String,
     placeholder: String,
@@ -366,7 +369,6 @@ private fun RegisterTextField(
     imeAction: ImeAction = ImeAction.Next,
     leadingIcon: @Composable (() -> Unit)? = null,
     contentType: ContentType? = null,
-    modifier: Modifier = Modifier
 ) {
     val fieldModifier = if (contentType != null) {
         modifier.fillMaxWidth().semantics { this.contentType = contentType }
@@ -417,6 +419,33 @@ private fun RegisterTextField(
                 keyboardType = keyboardType,
                 imeAction = imeAction
             )
+        )
+    }
+}
+
+@PreviewLightDark
+@Composable
+fun RegisterFormPreview() {
+    ResidTheme {
+        RegisterForm(
+            firstName = "",
+            lastName = "",
+            birthDate = "",
+            phone = "",
+            email = "",
+            password = "",
+            passwordVisible = false,
+            isLoading = false,
+            errorMessage = null,
+            isCompact = true,
+            onFirstNameChanged = { },
+            onLastNameChanged = { },
+            onBirthDateChanged = { },
+            onPhoneChanged = { },
+            onEmailChanged = { },
+            onPasswordChanged = { },
+            onTogglePasswordVisibility = { },
+            onSubmit = { },
         )
     }
 }

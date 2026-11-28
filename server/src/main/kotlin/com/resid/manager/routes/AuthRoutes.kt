@@ -64,7 +64,7 @@ fun Route.authRoutes() {
                     User.find { Users.email eq request.email }.firstOrNull()
                 } ?: throw HttpError(
                     HttpStatusCode.Unauthorized,
-                    "Identifiants incorrects (utilisateur introuvable)."
+                    "Identifiants incorrects"
                 )
 
                 // 3. Verify password using BCrypt
@@ -76,7 +76,7 @@ fun Route.authRoutes() {
                 if (!passwordVerification.verified) {
                     throw HttpError(
                         HttpStatusCode.Unauthorized,
-                        "Identifiants incorrects (mot de passe invalide)."
+                        "Identifiants incorrects"
                     )
                 }
 
