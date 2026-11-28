@@ -65,12 +65,10 @@ fun DashboardScreen(
         val uiState by viewModel.uiState.collectAsState()
 
         LaunchedEffect(activeResidence?.residenceId) {
-            if (activeResidence != null) {
-                viewModel.updateActiveResidence(activeResidence)
-            }
+            viewModel.updateActiveResidence(activeResidence)
         }
 
-        val currentResidence = uiState.activeResidence ?: activeResidence
+        val currentResidence = activeResidence ?: uiState.activeResidence
 
         if (currentResidence == null) {
             DashboardEmptyState(

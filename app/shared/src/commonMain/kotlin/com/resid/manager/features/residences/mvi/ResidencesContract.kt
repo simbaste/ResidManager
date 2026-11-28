@@ -16,6 +16,8 @@ enum class ResidenceViewMode {
 
 data class ResidencesUiState(
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val hasLoadedOnce: Boolean = false,
     val residences: List<ResidenceContext> = emptyList(),
     val selectedResidence: ResidenceContext? = null,
     val selectedResidenceId: String? = null,
@@ -38,11 +40,14 @@ data class ResidencesUiState(
     val searchQuery: String = "",
     val searchResults: List<ResidenceSummaryItemDto> = emptyList(),
     val isSearching: Boolean = false
-)
+) {
+    val isNoData: Boolean get() = hasLoadedOnce && residences.isEmpty()
+}
 
 sealed interface ResidencesIntent {
     data object Refresh : ResidencesIntent
-    data object LoadResidences : ResidencesIntent
+    data class LoadResidences(val token: String? = null) : ResidencesIntent
+    data class SyncResidences(val residences: List<ResidenceContext>) : ResidencesIntent
     data class SelectResidence(val residence: ResidenceContext) : ResidencesIntent
     data class SelectResidenceForDetail(val residence: ResidenceContext?) : ResidencesIntent
     data class LoadResidencePhotos(val residenceId: String) : ResidencesIntent
@@ -76,5 +81,6 @@ sealed interface ResidencesEffect {
     data class NavigateToDetail(val residence: ResidenceContext) : ResidencesEffect
     data class ResidenceCreated(val newResidenceId: String) : ResidencesEffect
     data class ResidenceActivated(val residence: ResidenceContext) : ResidencesEffect
+    data class ResidenceDeleted(val residenceId: String) : ResidencesEffect
     data class ShowToast(val message: String) : ResidencesEffect
 }

@@ -31,9 +31,21 @@ class WasmSessionStorage : SessionStorage {
     private val userFnameKey = "user_fname"
     private val userLNameKey = "user_lname"
     private val userAvatarUrlKey = "user_avatar_url"
+    private val userEmailKey = "user_email"
+    private val userIdKey = "user_id"
+    private val userPhoneKey = "user_phone"
     private val lastSelectedResidenceKey = "last_selected_residence_id"
 
-    override fun saveSession(token: String, refreshToken: String?, fName: String, lName: String, avatarUrl: String?) {
+    override fun saveSession(
+        token: String,
+        refreshToken: String?,
+        fName: String,
+        lName: String,
+        avatarUrl: String?,
+        email: String?,
+        userId: String?,
+        phone: String?
+    ) {
         localStorage.setItem(tokenKey, token)
         if (refreshToken != null) {
             localStorage.setItem(refreshTokenKey, refreshToken)
@@ -43,9 +55,24 @@ class WasmSessionStorage : SessionStorage {
         localStorage.setItem(userFnameKey, fName)
         localStorage.setItem(userLNameKey, lName)
         if (avatarUrl != null) {
-            kotlinx.browser.localStorage.setItem(userAvatarUrlKey, avatarUrl)
+            localStorage.setItem(userAvatarUrlKey, avatarUrl)
         } else {
-            kotlinx.browser.localStorage.removeItem(userAvatarUrlKey)
+            localStorage.removeItem(userAvatarUrlKey)
+        }
+        if (email != null) {
+            localStorage.setItem(userEmailKey, email)
+        } else {
+            localStorage.removeItem(userEmailKey)
+        }
+        if (userId != null) {
+            localStorage.setItem(userIdKey, userId)
+        } else {
+            localStorage.removeItem(userIdKey)
+        }
+        if (phone != null) {
+            localStorage.setItem(userPhoneKey, phone)
+        } else {
+            localStorage.removeItem(userPhoneKey)
         }
     }
 
@@ -55,8 +82,11 @@ class WasmSessionStorage : SessionStorage {
         val fName = localStorage.getItem(userFnameKey)
         val lName = localStorage.getItem(userLNameKey) ?: ""
         val avatarUrl = localStorage.getItem(userAvatarUrlKey)
+        val email = localStorage.getItem(userEmailKey)
+        val userId = localStorage.getItem(userIdKey)
+        val phone = localStorage.getItem(userPhoneKey)
         if (token != null && fName != null) {
-            return SessionData(token, refreshToken, fName, lName, avatarUrl)
+            return SessionData(token, refreshToken, fName, lName, avatarUrl, email, userId, phone)
         }
         return null
     }
@@ -82,6 +112,9 @@ class WasmSessionStorage : SessionStorage {
         localStorage.removeItem(userFnameKey)
         localStorage.removeItem(userLNameKey)
         localStorage.removeItem(userAvatarUrlKey)
+        localStorage.removeItem(userEmailKey)
+        localStorage.removeItem(userIdKey)
+        localStorage.removeItem(userPhoneKey)
         localStorage.removeItem(lastSelectedResidenceKey)
     }
 

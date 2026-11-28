@@ -18,6 +18,7 @@ import com.resid.manager.repository.StorageRepository
 import kotlinx.coroutines.launch
 
 class ProfileViewModel(
+    private val fetchUserProfileUseCase: com.resid.manager.features.profile.usecase.FetchUserProfileUseCase? = null,
     private val updateUserProfileUseCase: UpdateUserProfileUseCase,
     private val fetchResidenceCategoriesUseCase: FetchResidenceCategoriesUseCase,
     private val addTicketCategoryUseCase: AddTicketCategoryUseCase,
@@ -31,14 +32,29 @@ class ProfileViewModel(
     init {
         sessionStorage?.loadSession()?.let { session ->
             updateState {
-                it.copy(
+                val initialUser = it.user ?: com.resid.manager.dto.UserDto(
+                    id = session.userId.orEmpty(),
+                    email = session.email.orEmpty(),
                     firstName = session.firstName,
                     lastName = session.lastName,
+                    phone = session.phone,
+                    birthDate = null,
+                    avatarUrl = session.avatarUrl,
+                    createdAt = "",
+                    updatedAt = ""
+                )
+                it.copy(
+                    user = initialUser,
+                    firstName = session.firstName,
+                    lastName = session.lastName,
+                    phone = session.phone.orEmpty(),
                     editFirstName = session.firstName,
                     editLastName = session.lastName,
+                    editPhone = session.phone.orEmpty(),
                     editAvatarUrl = session.avatarUrl
                 )
             }
+            loadUserProfile(session.token)
             val lastResId = sessionStorage.loadLastSelectedResidenceId()
             if (!lastResId.isNullOrBlank()) {
                 loadResidenceContext(session.token, lastResId)
@@ -161,6 +177,48 @@ class ProfileViewModel(
                     editAvatarUrl = user.avatarUrl
                 )
             }
+            if (user.email.isNullOrBlank()) {
+                val session = sessionStorage?.loadSession()
+                if (session != null) {
+                    loadUserProfile(session.token)
+                }
+            }
+        }
+    }
+
+    private fun loadUserProfile(tokenOverride: String? = null) {
+        val token = tokenOverride ?: sessionStorage?.loadSession()?.token ?: return
+        if (fetchUserProfileUseCase == null) return
+
+        viewModelScope.launch {
+            fetchUserProfileUseCase(token)
+                .onSuccess { freshUser ->
+                    updateState {
+                        it.copy(
+                            user = freshUser,
+                            firstName = freshUser.firstName.orEmpty(),
+                            lastName = freshUser.lastName.orEmpty(),
+                            phone = freshUser.phone.orEmpty(),
+                            editFirstName = freshUser.firstName.orEmpty(),
+                            editLastName = freshUser.lastName.orEmpty(),
+                            editPhone = freshUser.phone.orEmpty(),
+                            editAvatarUrl = freshUser.avatarUrl
+                        )
+                    }
+                    sessionStorage?.saveSession(
+                        token = token,
+                        refreshToken = sessionStorage.loadSession()?.refreshToken,
+                        fName = freshUser.firstName ?: "",
+                        lName = freshUser.lastName ?: "",
+                        avatarUrl = freshUser.avatarUrl,
+                        email = freshUser.email,
+                        userId = freshUser.id,
+                        phone = freshUser.phone
+                    )
+                }
+                .onFailure {
+                    // Fail silently, preserving existing state from session
+                }
         }
     }
 
@@ -229,7 +287,16 @@ class ProfileViewModel(
                 avatarUrl = targetAvatarUrl
             )
                 .onSuccess { updatedUser ->
-                    sessionStorage.updateAvatarUrl(updatedUser.avatarUrl)
+                    sessionStorage.saveSession(
+                        token = session.token,
+                        refreshToken = sessionStorage.loadSession()?.refreshToken,
+                        fName = updatedUser.firstName ?: "",
+                        lName = updatedUser.lastName ?: "",
+                        avatarUrl = updatedUser.avatarUrl,
+                        email = updatedUser.email,
+                        userId = updatedUser.id,
+                        phone = updatedUser.phone
+                    )
                     updateState {
                         it.copy(
                             isSavingProfile = false,

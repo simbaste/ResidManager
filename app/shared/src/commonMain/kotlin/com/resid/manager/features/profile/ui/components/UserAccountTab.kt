@@ -139,6 +139,13 @@ fun UserAccountTab(
                             imeAction = androidx.compose.ui.text.input.ImeAction.Next,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        AppTextField(
+                            value = user?.email?.ifBlank { "Non spécifié" } ?: "Non spécifié",
+                            onValueChange = {},
+                            label = "E-mail (non modifiable)",
+                            enabled = false,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         PhoneTextField(
                             value = editPhone,
                             onPhoneChanged = onPhoneChanged,
@@ -221,7 +228,7 @@ fun UserAccountTab(
                                     style = MaterialTheme.typography.titleLarge
                                 )
                                 Text(
-                                    text = user?.email ?: "Non spécifié",
+                                    text = user?.email?.ifBlank { "Non spécifié" } ?: "Non spécifié",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -233,9 +240,9 @@ fun UserAccountTab(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(text = "Prénom : $firstName", style = MaterialTheme.typography.titleMedium)
                             Text(text = "Nom : $lastName", style = MaterialTheme.typography.titleMedium)
-                            Text(text = "E-mail : ${user?.email ?: "Non spécifié"}", style = MaterialTheme.typography.titleMedium)
+                            Text(text = "E-mail : ${user?.email?.ifBlank { "Non spécifié" } ?: "Non spécifié"}", style = MaterialTheme.typography.titleMedium)
                             Text(text = "Téléphone : ${phone.ifBlank { "Non spécifié" }}", style = MaterialTheme.typography.titleMedium)
-                            Text(text = "ID Utilisateur : ${user?.id ?: "Non spécifié"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                            Text(text = "ID Utilisateur : ${user?.id?.ifBlank { "Non spécifié" } ?: "Non spécifié"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                         }
 
                         HorizontalDivider()

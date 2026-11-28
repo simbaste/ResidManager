@@ -13,6 +13,7 @@ import org.koin.dsl.module
 
 val profileFeatureModule = module {
     single<ProfileRepository> { ProfileRepositoryImpl() }
+    factory { com.resid.manager.features.profile.usecase.FetchUserProfileUseCase(get()) }
     factory { UpdateUserProfileUseCase(get()) }
     factory { FetchResidenceCategoriesUseCase(get()) }
     factory { AddTicketCategoryUseCase(get()) }
@@ -21,6 +22,7 @@ val profileFeatureModule = module {
 
     single {
         ProfileViewModel(
+            fetchUserProfileUseCase = get(),
             updateUserProfileUseCase = get(),
             fetchResidenceCategoriesUseCase = get(),
             addTicketCategoryUseCase = get(),

@@ -36,9 +36,21 @@ class AndroidSessionStorage(private val context: Context) : SessionStorage {
     private val userFnameKey = "user_fname"
     private val userLNameKey = "user_lname"
     private val userAvatarUrlKey = "user_avatar_url"
+    private val userEmailKey = "user_email"
+    private val userIdKey = "user_id"
+    private val userPhoneKey = "user_phone"
     private val lastSelectedResidenceKey = "last_selected_residence_id"
 
-    override fun saveSession(token: String, refreshToken: String?, fName: String, lName: String, avatarUrl: String?) {
+    override fun saveSession(
+        token: String,
+        refreshToken: String?,
+        fName: String,
+        lName: String,
+        avatarUrl: String?,
+        email: String?,
+        userId: String?,
+        phone: String?
+    ) {
         prefs.edit {
             putString(tokenKey, token)
             if (refreshToken != null) {
@@ -53,6 +65,21 @@ class AndroidSessionStorage(private val context: Context) : SessionStorage {
             } else {
                 remove(userAvatarUrlKey)
             }
+            if (email != null) {
+                putString(userEmailKey, email)
+            } else {
+                remove(userEmailKey)
+            }
+            if (userId != null) {
+                putString(userIdKey, userId)
+            } else {
+                remove(userIdKey)
+            }
+            if (phone != null) {
+                putString(userPhoneKey, phone)
+            } else {
+                remove(userPhoneKey)
+            }
         }
     }
 
@@ -62,8 +89,11 @@ class AndroidSessionStorage(private val context: Context) : SessionStorage {
         val fName = prefs.getString(userFnameKey, null)
         val lName = prefs.getString(userLNameKey, "") ?: ""
         val avatarUrl = prefs.getString(userAvatarUrlKey, null)
+        val email = prefs.getString(userEmailKey, null)
+        val userId = prefs.getString(userIdKey, null)
+        val phone = prefs.getString(userPhoneKey, null)
         if (token != null && fName != null) {
-            return SessionData(token, refreshToken, fName, lName, avatarUrl)
+            return SessionData(token, refreshToken, fName, lName, avatarUrl, email, userId, phone)
         }
         return null
     }
@@ -94,6 +124,9 @@ class AndroidSessionStorage(private val context: Context) : SessionStorage {
                 .remove(userFnameKey)
                 .remove(userLNameKey)
                 .remove(userAvatarUrlKey)
+                .remove(userEmailKey)
+                .remove(userIdKey)
+                .remove(userPhoneKey)
                 .remove(lastSelectedResidenceKey)
         }
     }

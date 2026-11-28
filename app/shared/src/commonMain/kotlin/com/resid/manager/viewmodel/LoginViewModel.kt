@@ -161,11 +161,11 @@ class LoginViewModel(
                     firstName = session.firstName,
                     lastName = session.lastName,
                     loggedInUser = UserDto(
-                        id = "",
-                        email = "",
+                        id = session.userId.orEmpty(),
+                        email = session.email.orEmpty(),
                         firstName = session.firstName,
                         lastName = session.lastName,
-                        phone = null,
+                        phone = session.phone,
                         birthDate = null,
                         avatarUrl = session.avatarUrl,
                         createdAt = "",
@@ -241,6 +241,18 @@ class LoginViewModel(
                 lastName = effectiveUser?.lastName ?: it.lastName
             ) 
         }
+        if (effectiveToken != null && effectiveUser != null) {
+            sessionStorage?.saveSession(
+                token = effectiveToken,
+                refreshToken = sessionStorage.loadSession()?.refreshToken,
+                fName = effectiveUser.firstName ?: "",
+                lName = effectiveUser.lastName ?: "",
+                avatarUrl = effectiveUser.avatarUrl,
+                email = effectiveUser.email,
+                userId = effectiveUser.id,
+                phone = effectiveUser.phone
+            )
+        }
         fetchResidences(tokenOverride = effectiveToken)
     }
     fun setShowCreateResidenceDialog(show: Boolean) {
@@ -302,14 +314,20 @@ class LoginViewModel(
                         val savedResidenceId = autoSelectResidenceId ?: sessionStorage?.loadLastSelectedResidenceId()
 
                         updateState { state ->
-                            val targetSelection = if (savedResidenceId != null) {
-                                allResidences.find { res -> res.residenceId == savedResidenceId } ?: state.selectedResidenceContext ?: allResidences.firstOrNull()
+                            val targetSelection = if (allResidences.isEmpty()) {
+                                sessionStorage?.saveLastSelectedResidenceId("")
+                                null
+                            } else if (savedResidenceId != null && allResidences.any { it.residenceId == savedResidenceId }) {
+                                allResidences.find { res -> res.residenceId == savedResidenceId } ?: allResidences.firstOrNull()
                             } else {
-                                state.selectedResidenceContext ?: allResidences.firstOrNull()
+                                allResidences.find { res -> res.residenceId == state.selectedResidenceContext?.residenceId } ?: allResidences.firstOrNull()
                             }
                             state.copy(
                                 residences = allResidences,
-                                selectedResidenceContext = targetSelection
+                                selectedResidenceContext = targetSelection,
+                                residenceUnits = if (targetSelection == null) emptyList() else state.residenceUnits,
+                                leases = if (targetSelection == null) emptyList() else state.leases,
+                                members = if (targetSelection == null) emptyList() else state.members
                             )
                         }
                         fetchResidenceUnits()
@@ -414,6 +432,7 @@ class LoginViewModel(
                         if (photos.isNotEmpty() && updateResidencePhotosUseCase != null) {
                             updateResidencePhotosUseCase(token, created.id, photos)
                         }
+                        sessionStorage?.saveLastSelectedResidenceId(created.id)
                         fetchResidences(autoSelectResidenceId = created.id)
                         updateState { it.copy(isLoading = false, showCreateResidenceDialog = false, errorMessage = null) }
                     }
@@ -744,10 +763,14 @@ class LoginViewModel(
                             )
                         }
                         sessionStorage?.saveSession(
-                            authResponse.token,
-                            authResponse.refreshToken,
-                            fName,
-                            lName
+                            token = authResponse.token,
+                            refreshToken = authResponse.refreshToken,
+                            fName = fName,
+                            lName = lName,
+                            avatarUrl = authResponse.user.avatarUrl,
+                            email = authResponse.user.email,
+                            userId = authResponse.user.id,
+                            phone = authResponse.user.phone
                         )
                         fetchResidences()
                     }
@@ -797,10 +820,14 @@ class LoginViewModel(
                         val fName = authResponse.user.firstName ?: "Utilisateur"
                         val lName = authResponse.user.lastName ?: ""
                         sessionStorage?.saveSession(
-                            authResponse.token,
-                            authResponse.refreshToken,
-                            fName,
-                            lName
+                            token = authResponse.token,
+                            refreshToken = authResponse.refreshToken,
+                            fName = fName,
+                            lName = lName,
+                            avatarUrl = authResponse.user.avatarUrl,
+                            email = authResponse.user.email,
+                            userId = authResponse.user.id,
+                            phone = authResponse.user.phone
                         )
                         fetchResidences()
                     }

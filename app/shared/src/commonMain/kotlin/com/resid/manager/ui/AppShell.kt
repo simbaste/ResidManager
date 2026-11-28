@@ -218,6 +218,7 @@ fun AppShell(
                                 AppNavKey.Residences -> NavEntry(key) {
                                     ResidencesScreen(
                                         activeResidenceId = uiState.selectedResidenceContext?.residenceId,
+                                        initialResidences = uiState.residences,
                                         onNavigateToDashboard = { residence ->
                                             viewModel.selectResidence(residence)
                                         },
@@ -226,6 +227,9 @@ fun AppShell(
                                         },
                                         onResidenceCreated = { newResidenceId ->
                                             viewModel.fetchResidences(autoSelectResidenceId = newResidenceId)
+                                        },
+                                        onResidenceDeleted = { _ ->
+                                            viewModel.fetchResidences()
                                         },
                                         onNavigateToUnits = {
                                             viewModel.navigateToAppScreen(AppScreen.UNITS)

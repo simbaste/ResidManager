@@ -32,11 +32,11 @@ class AuthViewModel(
                 AuthEffect.NavigateToMain(
                     token = session.token,
                     user = com.resid.manager.dto.UserDto(
-                        id = "",
-                        email = "",
+                        id = session.userId.orEmpty(),
+                        email = session.email.orEmpty(),
                         firstName = session.firstName,
                         lastName = session.lastName,
-                        phone = null,
+                        phone = session.phone,
                         birthDate = null,
                         avatarUrl = session.avatarUrl,
                         createdAt = "",

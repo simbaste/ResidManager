@@ -94,7 +94,12 @@ class DashboardViewModel(
     }
 
     fun updateActiveResidence(residence: ResidenceContext?) {
-        updateState { it.copy(activeResidence = residence) }
+        updateState {
+            it.copy(
+                activeResidence = residence,
+                dashboardData = if (residence == null) null else it.dashboardData
+            )
+        }
         val session = sessionStorage?.loadSession()
         if (session != null && residence != null) {
             fetchData(session.token, residence.residenceId, uiState.value.periodFilter, uiState.value.customStartText, uiState.value.customEndText)

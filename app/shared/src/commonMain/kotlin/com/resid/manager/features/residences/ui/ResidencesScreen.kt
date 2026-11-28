@@ -96,18 +96,33 @@ sealed interface ResidencesNavKey : NavKey {
 @Composable
 fun ResidencesScreen(
     activeResidenceId: String? = null,
+    initialResidences: List<ResidenceContext>? = null,
     viewModel: ResidencesViewModel = koinInject(),
     onNavigateToDashboard: (ResidenceContext) -> Unit = {},
     onResidenceActivated: (ResidenceContext) -> Unit = onNavigateToDashboard,
     onResidenceCreated: (String) -> Unit = {},
+    onResidenceDeleted: (String) -> Unit = {},
     onNavigateToUnits: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+
+    // Synchronize initial residences if passed from parent AppShell (e.g. after creating from dashboard)
+    LaunchedEffect(initialResidences) {
+        if (!initialResidences.isNullOrEmpty()) {
+            viewModel.onIntent(ResidencesIntent.SyncResidences(initialResidences))
+        }
+    }
+
+    // Always fetch fresh residences from backend on mount
+    LaunchedEffect(Unit) {
+        viewModel.onIntent(ResidencesIntent.LoadResidences())
+    }
 
     LaunchedEffect(activeResidenceId) {
         if (activeResidenceId != null) {
             viewModel.onIntent(ResidencesIntent.SetSelectedResidenceId(activeResidenceId))
         }
+        viewModel.onIntent(ResidencesIntent.LoadResidences())
     }
 
     val navigator = com.resid.manager.navigation.rememberNavigator(
@@ -143,6 +158,13 @@ fun ResidencesScreen(
                 }
                 is ResidencesEffect.ResidenceCreated -> onResidenceCreated(effect.newResidenceId)
                 is ResidencesEffect.ResidenceActivated -> onResidenceActivated(effect.residence)
+                is ResidencesEffect.ResidenceDeleted -> {
+                    if (navigator.current() is ResidencesNavKey.Detail) {
+                        navigator.popBack()
+                    }
+                    viewModel.onIntent(ResidencesIntent.SelectResidenceForDetail(null))
+                    onResidenceDeleted(effect.residenceId)
+                }
                 is ResidencesEffect.ShowToast -> {}
             }
         }
@@ -209,7 +231,7 @@ fun ResidencesScreen(
 
                     is ResidencesNavKey.Detail -> NavEntry(key) {
                         val residence = uiState.residences.firstOrNull { it.residenceId == key.residenceId }
-                            ?: uiState.selectedResidenceForDetail
+                            ?: uiState.selectedResidenceForDetail?.takeIf { it.residenceId == key.residenceId }
 
                         if (residence != null) {
                             LaunchedEffect(residence.residenceId) {
@@ -457,7 +479,7 @@ fun ResidencesContent(
                 ),
             )
 
-            if (uiState.isLoading && uiState.residences.isEmpty()) {
+            if (!uiState.hasLoadedOnce && uiState.residences.isEmpty()) {
                 ResidencesMetricsBanner(
                     residences = uiState.residences,
                     ownedResidencesCount = ownedResidences.size,

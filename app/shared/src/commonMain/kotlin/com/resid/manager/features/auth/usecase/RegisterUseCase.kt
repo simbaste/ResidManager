@@ -58,7 +58,10 @@ class RegisterUseCase(
                 refreshToken = response.refreshToken,
                 fName = fName,
                 lName = lName,
-                avatarUrl = response.user.avatarUrl
+                avatarUrl = response.user.avatarUrl,
+                email = response.user.email,
+                userId = response.user.id,
+                phone = response.user.phone
             )
         }
         return result

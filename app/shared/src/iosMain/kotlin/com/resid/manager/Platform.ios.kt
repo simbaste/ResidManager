@@ -28,11 +28,23 @@ class IOSSessionStorage : SessionStorage {
     private val userFnameKey = "user_fname"
     private val userLNameKey = "user_lname"
     private val userAvatarUrlKey = "user_avatar_url"
+    private val userEmailKey = "user_email"
+    private val userIdKey = "user_id"
+    private val userPhoneKey = "user_phone"
     private val lastSelectedResidenceKey = "last_selected_residence_id"
 
     private val userDefaults = platform.Foundation.NSUserDefaults.standardUserDefaults
 
-    override fun saveSession(token: String, refreshToken: String?, fName: String, lName: String, avatarUrl: String?) {
+    override fun saveSession(
+        token: String,
+        refreshToken: String?,
+        fName: String,
+        lName: String,
+        avatarUrl: String?,
+        email: String?,
+        userId: String?,
+        phone: String?
+    ) {
         userDefaults.setObject(token, forKey = tokenKey)
         if (refreshToken != null) {
             userDefaults.setObject(refreshToken, forKey = refreshTokenKey)
@@ -46,6 +58,21 @@ class IOSSessionStorage : SessionStorage {
         } else {
             userDefaults.removeObjectForKey(userAvatarUrlKey)
         }
+        if (email != null) {
+            userDefaults.setObject(email, forKey = userEmailKey)
+        } else {
+            userDefaults.removeObjectForKey(userEmailKey)
+        }
+        if (userId != null) {
+            userDefaults.setObject(userId, forKey = userIdKey)
+        } else {
+            userDefaults.removeObjectForKey(userIdKey)
+        }
+        if (phone != null) {
+            userDefaults.setObject(phone, forKey = userPhoneKey)
+        } else {
+            userDefaults.removeObjectForKey(userPhoneKey)
+        }
     }
 
     override fun loadSession(): SessionData? {
@@ -54,8 +81,11 @@ class IOSSessionStorage : SessionStorage {
         val fName = userDefaults.stringForKey(userFnameKey)
         val lName = userDefaults.stringForKey(userLNameKey) ?: ""
         val avatarUrl = userDefaults.stringForKey(userAvatarUrlKey)
+        val email = userDefaults.stringForKey(userEmailKey)
+        val userId = userDefaults.stringForKey(userIdKey)
+        val phone = userDefaults.stringForKey(userPhoneKey)
         if (token != null && fName != null) {
-            return SessionData(token, refreshToken, fName, lName, avatarUrl)
+            return SessionData(token, refreshToken, fName, lName, avatarUrl, email, userId, phone)
         }
         return null
     }
@@ -81,6 +111,9 @@ class IOSSessionStorage : SessionStorage {
         userDefaults.removeObjectForKey(userFnameKey)
         userDefaults.removeObjectForKey(userLNameKey)
         userDefaults.removeObjectForKey(userAvatarUrlKey)
+        userDefaults.removeObjectForKey(userEmailKey)
+        userDefaults.removeObjectForKey(userIdKey)
+        userDefaults.removeObjectForKey(userPhoneKey)
         userDefaults.removeObjectForKey(lastSelectedResidenceKey)
     }
 

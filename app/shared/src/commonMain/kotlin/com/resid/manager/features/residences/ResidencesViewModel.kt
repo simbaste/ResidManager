@@ -48,8 +48,23 @@ class ResidencesViewModel(
 
     override fun onIntent(intent: ResidencesIntent) {
         when (intent) {
-            is ResidencesIntent.Refresh,
-            is ResidencesIntent.LoadResidences -> loadResidences()
+            is ResidencesIntent.Refresh -> loadResidences()
+            is ResidencesIntent.LoadResidences -> loadResidences(intent.token)
+            is ResidencesIntent.SyncResidences -> {
+                updateState { currentState ->
+                    val currentSelectedId = currentState.selectedResidenceId ?: sessionStorage?.loadLastSelectedResidenceId()
+                    currentState.copy(
+                        hasLoadedOnce = true,
+                        isLoading = false,
+                        isRefreshing = false,
+                        residences = intent.residences,
+                        selectedResidence = intent.residences.find { r -> r.residenceId == currentSelectedId }
+                            ?: currentState.selectedResidence
+                            ?: intent.residences.firstOrNull(),
+                        selectedResidenceId = currentSelectedId ?: intent.residences.firstOrNull()?.residenceId
+                    )
+                }
+            }
             is ResidencesIntent.SelectResidence -> {
                 val now = com.resid.manager.getCurrentEpochMillis()
                 sessionStorage?.saveLastSelectedResidenceId(intent.residence.residenceId)
@@ -68,7 +83,12 @@ class ResidencesViewModel(
             is ResidencesIntent.LoadResidencePhotos -> loadResidencePhotos(intent.residenceId)
             is ResidencesIntent.SetViewMode -> updateState { it.copy(viewMode = intent.mode) }
             is ResidencesIntent.SetSortOption -> updateState { it.copy(sortOption = intent.option) }
-            is ResidencesIntent.SetSelectedResidenceId -> updateState { it.copy(selectedResidenceId = intent.residenceId) }
+            is ResidencesIntent.SetSelectedResidenceId -> {
+                updateState { it.copy(selectedResidenceId = intent.residenceId) }
+                if (uiState.value.residences.isEmpty()) {
+                    loadResidences()
+                }
+            }
             is ResidencesIntent.CreateResidence -> createResidence(intent.name, intent.address, intent.defaultCurrency, intent.kWhPrice, intent.photos)
             is ResidencesIntent.UpdateResidence -> updateResidence(intent.residenceId, intent.name, intent.address, intent.kWhPrice, intent.imageBytes)
             is ResidencesIntent.UpdateResidencePhotos -> updateResidencePhotos(intent.residenceId, intent.photos)
@@ -82,24 +102,42 @@ class ResidencesViewModel(
         }
     }
 
-    private fun loadResidences() {
-        val session = sessionStorage?.loadSession() ?: return
+    private fun loadResidences(tokenOverride: String? = null) {
+        val token = tokenOverride ?: sessionStorage?.loadSession()?.token
+        if (token.isNullOrBlank()) return
+
+        val isFirstLoad = !uiState.value.hasLoadedOnce && uiState.value.residences.isEmpty()
+
         viewModelScope.launch {
-            updateState { it.copy(isLoading = true, errorMessage = null) }
-            val lastSelectedId = sessionStorage.loadLastSelectedResidenceId()
-            val timestamps = sessionStorage.loadResidenceConsultedTimestamps().orEmpty()
-            fetchResidencesUseCase(session.token)
+            updateState {
+                it.copy(
+                    isLoading = isFirstLoad,
+                    isRefreshing = !isFirstLoad,
+                    errorMessage = null
+                )
+            }
+            val lastSelectedId = sessionStorage?.loadLastSelectedResidenceId()
+            val timestamps = sessionStorage?.loadResidenceConsultedTimestamps().orEmpty()
+            fetchResidencesUseCase(token)
                 .onSuccess { list ->
                     updateState { currentState ->
-                        val currentSelectedId = currentState.selectedResidenceId ?: lastSelectedId
+                        val currentSelectedId = if (list.isEmpty()) {
+                            null
+                        } else {
+                            list.find { r -> r.residenceId == currentState.selectedResidenceId }?.residenceId
+                                ?: list.find { r -> r.residenceId == lastSelectedId }?.residenceId
+                                ?: list.firstOrNull()?.residenceId
+                        }
                         val updatedDetail = currentState.selectedResidenceForDetail?.let { detail ->
-                            list.find { r -> r.residenceId == detail.residenceId } ?: detail
+                            list.find { r -> r.residenceId == detail.residenceId }
                         }
                         currentState.copy(
                             isLoading = false,
+                            isRefreshing = false,
+                            hasLoadedOnce = true,
                             residences = list,
-                            selectedResidence = list.find { r -> r.residenceId == currentSelectedId } ?: currentState.selectedResidence ?: list.firstOrNull(),
-                            selectedResidenceId = currentSelectedId ?: list.firstOrNull()?.residenceId,
+                            selectedResidence = list.find { r -> r.residenceId == currentSelectedId },
+                            selectedResidenceId = currentSelectedId,
                             selectedResidenceForDetail = updatedDetail,
                             consultedTimestamps = timestamps,
                             errorMessage = null
@@ -107,7 +145,14 @@ class ResidencesViewModel(
                     }
                 }
                 .onFailure { error ->
-                    updateState { it.copy(isLoading = false, errorMessage = error.message) }
+                    updateState {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            hasLoadedOnce = true,
+                            errorMessage = error.message
+                        )
+                    }
                 }
         }
     }
@@ -189,7 +234,24 @@ class ResidencesViewModel(
             updateState { it.copy(isLoading = true, errorMessage = null) }
             deleteResidenceUseCase(session.token, residenceId)
                 .onSuccess {
-                    updateState { it.copy(deletingResidence = null) }
+                    if (sessionStorage.loadLastSelectedResidenceId() == residenceId) {
+                        val remaining = uiState.value.residences.filter { it.residenceId != residenceId }
+                        val nextSelected = remaining.firstOrNull()?.residenceId
+                        sessionStorage.saveLastSelectedResidenceId(nextSelected.orEmpty())
+                    }
+                    updateState { currentState ->
+                        val updatedList = currentState.residences.filter { it.residenceId != residenceId }
+                        val isDetailDeleted = currentState.selectedResidenceForDetail?.residenceId == residenceId
+                        val isSelectedDeleted = currentState.selectedResidenceId == residenceId
+                        currentState.copy(
+                            deletingResidence = null,
+                            residences = updatedList,
+                            selectedResidenceForDetail = if (isDetailDeleted) null else currentState.selectedResidenceForDetail,
+                            selectedResidence = if (isSelectedDeleted) updatedList.firstOrNull() else currentState.selectedResidence,
+                            selectedResidenceId = if (isSelectedDeleted) updatedList.firstOrNull()?.residenceId else currentState.selectedResidenceId
+                        )
+                    }
+                    emitEffect(ResidencesEffect.ResidenceDeleted(residenceId))
                     loadResidences()
                 }
                 .onFailure { error ->
