@@ -118,8 +118,9 @@ fun DashboardContent(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp)
-            .verticalScroll(rememberScrollState()),
+            .padding(horizontal = 24.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         // 1. Welcome Banner Section
