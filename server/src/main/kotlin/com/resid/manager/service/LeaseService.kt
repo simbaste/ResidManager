@@ -38,10 +38,14 @@ import com.resid.manager.dto.LeaseUpdateRequest
 import com.resid.manager.dto.TransactionCategoryDto
 import com.resid.manager.dto.UserDto
 import io.ktor.http.HttpStatusCode
-import org.jetbrains.exposed.sql.Op
-import org.jetbrains.exposed.sql.and
-import org.jetbrains.exposed.sql.insert
-import org.jetbrains.exposed.sql.or
+import org.jetbrains.exposed.v1.core.Op
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.or
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -161,7 +165,7 @@ object LeaseService {
                 // If lease has no guarantor yet, check if this tenant already has a registered guarantor and auto-link it
                 if (dbLease.guarantor == null) {
                     val existingGuarantor = Guarantor.find { Guarantors.tenantId eq dbTenant.id }
-                        .orderBy(Guarantors.updatedAt to org.jetbrains.exposed.sql.SortOrder.DESC)
+                        .orderBy(Guarantors.updatedAt to SortOrder.DESC)
                         .firstOrNull()
                     if (existingGuarantor != null) {
                         dbLease.guarantor = existingGuarantor
@@ -799,7 +803,7 @@ object LeaseService {
 
     suspend fun getGuarantorsByTenant(tenantId: UUID): List<com.resid.manager.dto.GuarantorDto> = dbQuery {
         Guarantor.find { Guarantors.tenantId eq tenantId }
-            .orderBy(Guarantors.updatedAt to org.jetbrains.exposed.sql.SortOrder.DESC)
+            .orderBy(Guarantors.updatedAt to SortOrder.DESC)
             .map { g ->
                 com.resid.manager.dto.GuarantorDto(
                     id = g.id.value.toString(),

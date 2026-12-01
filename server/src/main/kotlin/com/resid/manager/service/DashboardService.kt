@@ -7,8 +7,11 @@ import com.resid.manager.data.ResidenceUnits
 import com.resid.manager.data.TransactionType
 import com.resid.manager.data.UnitStatus
 import com.resid.manager.dto.DashboardDataDto
-import org.jetbrains.exposed.sql.and
-import org.jetbrains.exposed.sql.sum
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.between
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.sum
+import org.jetbrains.exposed.v1.jdbc.select
 import java.time.LocalDate
 import java.util.UUID
 

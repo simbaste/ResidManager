@@ -1,13 +1,14 @@
 package com.resid.manager.data
 
-import org.jetbrains.exposed.dao.UUIDEntity
-import org.jetbrains.exposed.dao.UUIDEntityClass
-import org.jetbrains.exposed.dao.id.EntityID
-import org.jetbrains.exposed.dao.id.UUIDTable
-import org.jetbrains.exposed.sql.ReferenceOption
-import org.jetbrains.exposed.sql.Table
-import org.jetbrains.exposed.sql.javatime.date
-import org.jetbrains.exposed.sql.javatime.datetime
+import org.jetbrains.exposed.v1.core.ReferenceOption
+import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.dao.id.EntityID
+import org.jetbrains.exposed.v1.core.dao.id.java.UUIDTable
+import org.jetbrains.exposed.v1.core.java.javaUUID
+import org.jetbrains.exposed.v1.dao.java.UUIDEntity
+import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
+import org.jetbrains.exposed.v1.javatime.date
+import org.jetbrains.exposed.v1.javatime.datetime
 import java.util.UUID
 
 // =========================================================================
@@ -225,7 +226,7 @@ object FinancialTransactions : UUIDTable("financial_transactions") {
         },
         toDb = { it.name }
     ).nullable()
-    val relatedEntityId = uuid("related_entity_id").nullable()
+    val relatedEntityId = javaUUID("related_entity_id").nullable()
     val transactionDate = date("transaction_date")
     val createdAt = datetime("created_at")
     val updatedAt = datetime("updated_at")
