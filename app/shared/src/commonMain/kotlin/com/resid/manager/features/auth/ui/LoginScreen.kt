@@ -107,7 +107,7 @@ fun LoginContent(
                     vertical = if (isCompact) 16.dp else 24.dp
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.Top
         ) {
             // 1. Header / TopBar
             LoginHeader(
@@ -125,8 +125,16 @@ fun LoginContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .widthIn(min = 420.dp, max = 560.dp)
-                        .fillMaxWidth(if (isCompact) 1f else if (isLarge) 0.35f else 0.55f)
+                        .then(
+                            if (isCompact) {
+                                Modifier.fillMaxWidth()
+                            } else {
+                                Modifier
+                                    .widthIn(min = 420.dp, max = 560.dp)
+                                    .fillMaxWidth(if (isLarge) 0.35f else 0.55f)
+
+                            }
+                        )
                         .shadow(
                             elevation = 28.dp,
                             shape = RoundedCornerShape(24.dp),
