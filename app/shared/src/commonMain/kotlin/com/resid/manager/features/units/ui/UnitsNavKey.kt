@@ -18,5 +18,8 @@ sealed interface UnitsNavKey : NavKey {
     data class Edit(val unitId: String) : UnitsNavKey
 
     @Serializable
-    data class CreateLease(val unitId: String) : UnitsNavKey
+    data class CreateLease(
+        val unitId: String,
+        val draftLeaseId: String? = null
+    ) : UnitsNavKey
 }

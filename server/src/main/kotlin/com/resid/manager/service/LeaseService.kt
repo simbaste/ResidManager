@@ -76,6 +76,15 @@ object LeaseService {
             )
         }
 
+        // Anti-duplicate protection: If an ongoing lease (non-TERMINATED) already exists for this unit, return it
+        val existingOngoingLease = Lease.find {
+            (Leases.residenceUnitId eq unitId) and (Leases.status neq LeaseStatus.TERMINATED)
+        }.firstOrNull()
+
+        if (existingOngoingLease != null) {
+            return@dbQuery existingOngoingLease.toDto()
+        }
+
         val now = LocalDateTime.now()
         val newDraft = Lease.new {
             this.residenceUnit = dbResidenceUnit

@@ -249,7 +249,10 @@ fun UnitsScreen(
                                     navigator.popBack()
                                 },
                                 onAssignTenantClick = { unitId ->
-                                    navigator.push(UnitsNavKey.CreateLease(unitId))
+                                    navigator.push(UnitsNavKey.CreateLease(unitId = unitId))
+                                },
+                                onResumeLeaseClick = { unitId, leaseId ->
+                                    navigator.push(UnitsNavKey.CreateLease(unitId = unitId, draftLeaseId = leaseId))
                                 },
                                 onEditClick = onEditUnitClick,
                                 onDeleteClick = { unitId ->
@@ -313,6 +316,7 @@ fun UnitsScreen(
                     is UnitsNavKey.CreateLease -> NavEntry(key) {
                         LeaseWizardScreen(
                             initialResidenceUnitId = key.unitId,
+                            draftLeaseId = key.draftLeaseId,
                             residenceId = uiState.activeResidence?.residenceId ?: activeResidence?.residenceId,
                             currencySymbol = uiState.currencySymbol,
                             onNavigateBack = {

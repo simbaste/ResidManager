@@ -157,9 +157,14 @@ class LeaseWizardScreenViewModel(
                         if (intent.draftLeaseId == null && !initUnitId.isNullOrBlank()) {
                             initLeaseDraftUseCase(session.token, initUnitId)
                                 .onSuccess { lease ->
-                                    updateState { s ->
-                                        val updated = s.copy(draftLeaseId = lease.id)
-                                        recalculateCompletionAndStatuses(updated, completed = WizardStep.UNIT)
+                                    if (lease.tenantId != null || lease.startDate != null || lease.status != LeaseStatusDto.DRAFT) {
+                                        // An existing ongoing lease was returned by backend, load full draft state
+                                        loadExistingDraft(session.token, residenceId, lease.id)
+                                    } else {
+                                        updateState { s ->
+                                            val updated = s.copy(draftLeaseId = lease.id)
+                                            recalculateCompletionAndStatuses(updated, completed = WizardStep.UNIT)
+                                        }
                                     }
                                 }
                                 .onFailure { err ->

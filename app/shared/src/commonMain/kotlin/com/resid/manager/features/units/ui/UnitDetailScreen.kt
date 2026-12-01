@@ -68,12 +68,13 @@ fun UnitDetailScreen(
     errorMessage: String? = null,
     onBackClick: () -> Unit,
     onAssignTenantClick: (String) -> Unit,
+    onResumeLeaseClick: (String, String) -> Unit = { unitId, leaseId -> },
     onEditClick: (ResidenceUnitDto) -> Unit,
     onDeleteClick: (String) -> Unit,
     onSavePhotos: (List<PhotoUploadItem>) -> Unit = {},
 ) {
-    val activeLease = leases.firstOrNull { it.residenceUnitId == residenceUnit.id }
-    val activeTenant = activeLease?.let { lease -> members.firstOrNull { it.userId == lease.tenantId } }
+    val ongoingLease = leases.firstOrNull { it.residenceUnitId == residenceUnit.id && it.status != com.resid.manager.dto.LeaseStatusDto.TERMINATED }
+    val activeTenant = ongoingLease?.let { lease -> members.firstOrNull { it.userId == lease.tenantId } }
 
     var showGalleryDialog by remember { mutableStateOf(false) }
 
@@ -149,11 +150,12 @@ fun UnitDetailScreen(
                                 )
                                 UnitDetailTenantAndStats(
                                     residenceUnit = residenceUnit,
-                                    activeLease = activeLease,
+                                    ongoingLease = ongoingLease,
                                     activeTenant = activeTenant,
                                     isAuthorized = isAuthorized,
                                     currencySymbol = effectiveCurrencySymbol,
                                     onAssignTenantClick = { onAssignTenantClick(residenceUnit.id) },
+                                    onResumeLeaseClick = { leaseId -> onResumeLeaseClick(residenceUnit.id, leaseId) },
                                     onEditClick = { onEditClick(residenceUnit) },
                                     onDeleteClick = { onDeleteClick(residenceUnit.id) },
                                     modifier = Modifier.fillMaxWidth(),
@@ -181,11 +183,12 @@ fun UnitDetailScreen(
                         // Colonne de gauche: Locataire & Bail (col-span-6)
                         UnitDetailTenantAndStats(
                             residenceUnit = residenceUnit,
-                            activeLease = activeLease,
+                            ongoingLease = ongoingLease,
                             activeTenant = activeTenant,
                             isAuthorized = isAuthorized,
                             currencySymbol = effectiveCurrencySymbol,
                             onAssignTenantClick = { onAssignTenantClick(residenceUnit.id) },
+                            onResumeLeaseClick = { leaseId -> onResumeLeaseClick(residenceUnit.id, leaseId) },
                             onEditClick = { onEditClick(residenceUnit) },
                             onDeleteClick = { onDeleteClick(residenceUnit.id) },
                             modifier = Modifier.weight(1f),
