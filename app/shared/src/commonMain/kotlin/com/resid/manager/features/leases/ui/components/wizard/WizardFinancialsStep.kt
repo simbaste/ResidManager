@@ -124,19 +124,28 @@ fun WizardFinancialsStep(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = { onPaymentMethodChanged("CASH") },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (draftPaymentMethod == "CASH") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (draftPaymentMethod == "CASH") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f),
+                        contentColor = if (draftPaymentMethod == "CASH") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f)
+                    )
                 ) {
                     Text("Espèces")
                 }
                 Button(
                     onClick = { onPaymentMethodChanged("TRANSFER") },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (draftPaymentMethod == "TRANSFER") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (draftPaymentMethod == "TRANSFER") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f),
+                        contentColor = if (draftPaymentMethod == "TRANSFER") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f)
+                    )
                 ) {
                     Text("Virement")
                 }
                 Button(
                     onClick = { onPaymentMethodChanged("MOBILE") },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (draftPaymentMethod == "MOBILE") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (draftPaymentMethod == "MOBILE") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f),
+                        contentColor = if (draftPaymentMethod == "MOBILE") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f)
+                    )
                 ) {
                     Text("Mobile Money")
                 }

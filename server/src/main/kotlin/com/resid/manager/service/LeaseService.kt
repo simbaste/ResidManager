@@ -329,6 +329,8 @@ object LeaseService {
                 this.relatedEntityType = EntityType.BAIL
                 this.relatedEntityId = leaseId
                 this.transactionDate = now.toLocalDate()
+                this.createdAt = now
+                this.updatedAt = now
             }
         }
         
