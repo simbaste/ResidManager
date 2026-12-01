@@ -54,6 +54,7 @@ fun UnitDetailTenantAndStats(
     currencySymbol: String = AppCurrency.DEFAULT.symbol,
     onAssignTenantClick: () -> Unit,
     onResumeLeaseClick: (leaseId: String) -> Unit = {},
+    onOpenLeaseDetailClick: (leaseId: String) -> Unit = {},
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
@@ -134,9 +135,11 @@ fun UnitDetailTenantAndStats(
                             LeaseStatusDto.DRAFT -> Pair(Color(0xFFF59E0B), "BROUILLON")
                             LeaseStatusDto.PENDING_SIGNATURE -> Pair(Color(0xFF3B82F6), "PRÊT POUR SIGNATURE")
                             LeaseStatusDto.PENDING_PAYMENT -> Pair(Color(0xFFEF4444), "ATTENTE DE PAIEMENT")
-                            LeaseStatusDto.DOWN_PAYMENT_PAID, LeaseStatusDto.PARTIALLY_PAID -> Pair(Color(0xFFF59E0B), "ACOMPTE ENREGISTRÉ")
+                            LeaseStatusDto.DOWN_PAYMENT_PAID, LeaseStatusDto.PARTIALLY_PAID -> Pair(Color(0xFFF59E0B), "DOSSIER COMPLET / PAIEMENT EN ATTENTE")
                             else -> Pair(Color(0xFF64748B), ongoingLease.status.name)
                         }
+
+                        val isDraftStepPending = ongoingLease.status == LeaseStatusDto.DRAFT
 
                         Card(
                             colors = CardDefaults.cardColors(containerColor = statusBadgeColors.first.copy(alpha = 0.08f)),
@@ -216,25 +219,81 @@ fun UnitDetailTenantAndStats(
                                     )
                                 }
 
-                                Button(
-                                    onClick = { onResumeLeaseClick(ongoingLease.id) },
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = statusBadgeColors.first,
-                                        contentColor = Color.White
-                                    ),
-                                    modifier = Modifier.fillMaxWidth().height(42.dp)
-                                ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                // Si le dossier est complet mais pas encore signé, afficher le message incitatif
+                                if (!isDraftStepPending) {
+                                    Card(
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.ArrowForward,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
+                                        Text(
+                                            text = "Le dossier du bail est complet. Rendez-vous dans le détail du contrat pour finaliser le paiement (caution / avance) et procéder à la signature.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(10.dp)
                                         )
-                                        Text("Modifier / Reprendre le contrat")
+                                    }
+
+                                    Button(
+                                        onClick = { onOpenLeaseDetailClick(ongoingLease.id) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        ),
+                                        modifier = Modifier.fillMaxWidth().height(42.dp)
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.ArrowForward,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text("Finaliser le paiement & Signer")
+                                        }
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = { onResumeLeaseClick(ongoingLease.id) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.fillMaxWidth().height(40.dp)
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Edit,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text("Modifier le dossier")
+                                        }
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = { onResumeLeaseClick(ongoingLease.id) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = statusBadgeColors.first,
+                                            contentColor = Color.White
+                                        ),
+                                        modifier = Modifier.fillMaxWidth().height(42.dp)
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.ArrowForward,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text("Modifier / Reprendre le contrat")
+                                        }
                                     }
                                 }
                             }

@@ -42,6 +42,7 @@ val AppSerializersModule = SerializersModule {
         subclass(UnitsNavKey.Create::class, UnitsNavKey.Create.serializer())
         subclass(UnitsNavKey.Edit::class, UnitsNavKey.Edit.serializer())
         subclass(UnitsNavKey.CreateLease::class, UnitsNavKey.CreateLease.serializer())
+        subclass(UnitsNavKey.LeaseDetail::class, UnitsNavKey.LeaseDetail.serializer())
 
         // Feature sub-routes: Leases
         subclass(LeasesNavKey.List::class, LeasesNavKey.List.serializer())

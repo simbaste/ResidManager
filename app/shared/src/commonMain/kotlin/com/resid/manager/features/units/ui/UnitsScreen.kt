@@ -254,6 +254,9 @@ fun UnitsScreen(
                                 onResumeLeaseClick = { unitId, leaseId ->
                                     navigator.push(UnitsNavKey.CreateLease(unitId = unitId, draftLeaseId = leaseId))
                                 },
+                                onOpenLeaseDetailClick = { leaseId ->
+                                    navigator.push(UnitsNavKey.LeaseDetail(leaseId = leaseId))
+                                },
                                 onEditClick = onEditUnitClick,
                                 onDeleteClick = { unitId ->
                                     viewModel.onIntent(UnitsIntent.SetDeletingUnitId(unitId))
@@ -321,6 +324,71 @@ fun UnitsScreen(
                             currencySymbol = uiState.currencySymbol,
                             onNavigateBack = {
                                 val currentResidenceId = uiState.activeResidence?.residenceId ?: activeResidence?.residenceId
+                                if (currentResidenceId != null) {
+                                    viewModel.onIntent(UnitsIntent.LoadUnits(currentResidenceId))
+                                }
+                                navigator.popBack()
+                            },
+                            onLeaseFinalized = { finalizedLeaseId ->
+                                val currentResidenceId = uiState.activeResidence?.residenceId ?: activeResidence?.residenceId
+                                if (currentResidenceId != null) {
+                                    viewModel.onIntent(UnitsIntent.LoadUnits(currentResidenceId))
+                                }
+                                navigator.popBack()
+                                navigator.push(UnitsNavKey.LeaseDetail(finalizedLeaseId))
+                            }
+                        )
+                    }
+
+                    is UnitsNavKey.LeaseDetail -> NavEntry(key) {
+                        val leasesViewModel: com.resid.manager.features.leases.LeasesViewModel = koinInject()
+                        val leasesUiState by leasesViewModel.uiState.collectAsState()
+                        val currentResidenceId = uiState.activeResidence?.residenceId ?: activeResidence?.residenceId
+
+                        LaunchedEffect(key.leaseId, currentResidenceId) {
+                            if (currentResidenceId != null) {
+                                leasesViewModel.onIntent(com.resid.manager.features.leases.mvi.LeasesIntent.LoadLeases(currentResidenceId))
+                            }
+                            val targetLease = leasesUiState.leases.firstOrNull { it.id == key.leaseId }
+                                ?: uiState.leases.firstOrNull { it.id == key.leaseId }
+                            leasesViewModel.onIntent(com.resid.manager.features.leases.mvi.LeasesIntent.SelectLeaseForDetail(targetLease))
+                        }
+
+                        com.resid.manager.features.leases.ui.LeaseDetailScreen(
+                            uiState = leasesUiState,
+                            key = com.resid.manager.features.leases.ui.LeasesNavKey.Detail(key.leaseId),
+                            onBackClick = {
+                                if (currentResidenceId != null) {
+                                    viewModel.onIntent(UnitsIntent.LoadUnits(currentResidenceId))
+                                }
+                                navigator.popBack()
+                            },
+                            onEditClick = { leaseId ->
+                                navigator.push(UnitsNavKey.CreateLease(unitId = "", draftLeaseId = leaseId))
+                            },
+                            onDeleteClick = { leaseId ->
+                                leasesViewModel.onIntent(com.resid.manager.features.leases.mvi.LeasesIntent.DeleteLease(leaseId))
+                                if (currentResidenceId != null) {
+                                    viewModel.onIntent(UnitsIntent.LoadUnits(currentResidenceId))
+                                }
+                                navigator.popBack()
+                            },
+                            onRecordPayment = { amount, leaseId, category ->
+                                leasesViewModel.onIntent(com.resid.manager.features.leases.mvi.LeasesIntent.RecordPayment(leaseId, amount, category))
+                                if (currentResidenceId != null) {
+                                    viewModel.onIntent(UnitsIntent.LoadUnits(currentResidenceId))
+                                }
+                            },
+                            onSignContract = { leaseId, status ->
+                                leasesViewModel.onIntent(com.resid.manager.features.leases.mvi.LeasesIntent.UpdateStatus(leaseId, status))
+                                if (currentResidenceId != null) {
+                                    viewModel.onIntent(UnitsIntent.LoadUnits(currentResidenceId))
+                                }
+                            },
+                            onTerminateClick = {
+                                leasesViewModel.onIntent(com.resid.manager.features.leases.mvi.LeasesIntent.SetShowTerminateConfirmation(true))
+                            },
+                            goBack = {
                                 if (currentResidenceId != null) {
                                     viewModel.onIntent(UnitsIntent.LoadUnits(currentResidenceId))
                                 }

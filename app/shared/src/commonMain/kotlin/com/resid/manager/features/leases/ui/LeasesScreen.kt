@@ -138,6 +138,13 @@ fun LeasesScreen(
                             onNavigateBack = {
                                 viewModel.onIntent(LeasesIntent.Refresh)
                                 navigator.popBack()
+                            },
+                            onLeaseFinalized = { finalizedLeaseId ->
+                                viewModel.onIntent(LeasesIntent.Refresh)
+                                navigator.popBack()
+                                val targetLease = uiState.leases.firstOrNull { it.id == finalizedLeaseId }
+                                viewModel.onIntent(LeasesIntent.SelectLeaseForDetail(targetLease))
+                                navigator.push(LeasesNavKey.Detail(finalizedLeaseId))
                             }
                         )
                     }

@@ -258,8 +258,8 @@ object LeaseService {
 
         if (!isComplete) {
             dbLease.status = LeaseStatus.DRAFT
-        } else if (dbLease.status != LeaseStatus.DRAFT) {
-            // If already transitioned beyond DRAFT and edited, recalculate financial target status
+        } else {
+            // All required steps are completed: calculate financial fulfillment status
             val rentAndCharges = dbLease.residenceUnit.nominalRent + dbLease.residenceUnit.serviceCharges
             val effectiveAdvanceMonths = dbLease.advanceMonths?.takeIf { it > 0 } ?: (if (dbLease.paymentFrequency == PaymentFrequency.ANNUAL) 12 else 1)
             val totalExpected = (dbLease.depositAmount ?: 0.0) + (effectiveAdvanceMonths * rentAndCharges)
@@ -268,7 +268,7 @@ object LeaseService {
             dbLease.status = when {
                 advancePayment >= totalExpected -> LeaseStatus.PENDING_SIGNATURE
                 advancePayment > 0.0 -> LeaseStatus.PARTIALLY_PAID
-                else -> LeaseStatus.PENDING_PAYMENT
+                else -> LeaseStatus.DOWN_PAYMENT_PAID
             }
             dbLease.depositStatus = if (advancePayment >= (dbLease.depositAmount ?: 0.0)) DepositStatus.PAID else DepositStatus.PENDING
         }
@@ -317,7 +317,7 @@ object LeaseService {
         dbLease.status = when {
             (dbLease.advancePaymentAmount ?: 0.0) >= totalExpectedInitialPayment -> LeaseStatus.PENDING_SIGNATURE
             (dbLease.advancePaymentAmount ?: 0.0) > 0.0 -> LeaseStatus.PARTIALLY_PAID
-            else -> LeaseStatus.PENDING_PAYMENT
+            else -> LeaseStatus.DOWN_PAYMENT_PAID
         }
 
         dbLease.updatedAt = now

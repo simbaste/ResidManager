@@ -66,6 +66,7 @@ import org.koin.compose.koinInject
 @Composable
 fun LeaseWizardScreen(
     onNavigateBack: () -> Unit,
+    onLeaseFinalized: (leaseId: String) -> Unit = { onNavigateBack() },
     initialResidenceUnitId: String? = null,
     draftLeaseId: String? = null,
     residenceId: String? = null,
@@ -89,7 +90,7 @@ fun LeaseWizardScreen(
         viewModel.effect.collect { effect ->
             when (effect) {
                 is LeaseWizardEffect.NavigateBack -> onNavigateBack()
-                is LeaseWizardEffect.LeaseFinalizedSuccess -> onNavigateBack()
+                is LeaseWizardEffect.LeaseFinalizedSuccess -> onLeaseFinalized(effect.lease.id)
                 is LeaseWizardEffect.ShowToast -> {
                     // Handled if snackbar host is attached
                 }
