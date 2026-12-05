@@ -2,21 +2,15 @@ package com.resid.manager.features.leases.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,61 +20,49 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
+import com.resid.manager.dto.AppCurrency
 import com.resid.manager.dto.LeaseDto
 import com.resid.manager.dto.LeaseStatusDto
 import com.resid.manager.dto.ResidenceContext
 import com.resid.manager.dto.ResidenceMemberSummaryDto
 import com.resid.manager.dto.ResidenceUnitDto
-import com.resid.manager.dto.UserRole
 import com.resid.manager.features.leases.LeasesViewModel
 import com.resid.manager.features.leases.mvi.LeasesIntent
 import com.resid.manager.features.leases.mvi.LeasesUiState
+import com.resid.manager.features.leases.ui.components.LeaseAddFolderCard
 import com.resid.manager.features.leases.ui.components.LeaseCard
-import com.resid.manager.features.leases.ui.components.LeaseDetailAdminActions
-import com.resid.manager.features.leases.ui.components.LeaseDetailHeader
-import com.resid.manager.features.leases.ui.components.LeaseDetailInfoAndLedger
 import com.resid.manager.features.leases.ui.components.LeaseTerminateDialog
 import com.resid.manager.features.leases.ui.components.LeasesFilterCapsuleBar
-import com.resid.manager.features.leases.ui.components.wizard.LeaseWizardDialog
 import com.resid.manager.navigation.PlatformBackHandler
+import com.resid.manager.navigation.rememberNavigator
 import com.resid.manager.ui.components.ResidAppBarAction
 import com.resid.manager.ui.components.ResidTopAppBar
+import com.resid.manager.ui.theme.ResidTheme
 import org.koin.compose.koinInject
-
-
 
 @Composable
 fun LeasesScreen(
-    activeResidence: ResidenceContext?,
-    jwtToken: String?,
-    residenceUnits: List<ResidenceUnitDto>,
-    members: List<ResidenceMemberSummaryDto>,
+    activeResidence: ResidenceContext? = null,
     viewModel: LeasesViewModel = koinInject()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val token = jwtToken ?: ""
-    val residenceId = activeResidence?.residenceId ?: ""
-    val isAuthorized = activeResidence != null && (
-        activeResidence.userRoleInResidence == UserRole.OWNER ||
-        activeResidence.userRoleInResidence == UserRole.ADMIN ||
-        activeResidence.userRoleInResidence == UserRole.MANAGER
-    )
 
-    LaunchedEffect(token, residenceId) {
-        if (token.isNotBlank() && residenceId.isNotBlank()) {
-            viewModel.onIntent(LeasesIntent.LoadLeases(token, residenceId))
+    LaunchedEffect(activeResidence?.residenceId) {
+        if (activeResidence != null) {
+            viewModel.updateActiveResidence(activeResidence)
         }
     }
 
-    val subBackStack = remember { NavBackStack<LeasesNavKey>(LeasesNavKey.List) }
+    val navigator = rememberNavigator(startEntry = LeasesNavKey.List)
 
-    PlatformBackHandler(enabled = subBackStack.size > 1) {
-        subBackStack.removeLastOrNull()
-        val currentKey = subBackStack.lastOrNull()
+    PlatformBackHandler(enabled = navigator.backStack().size > 1) {
+        navigator.popBack()
+        val currentKey = navigator.current()
         if (currentKey is LeasesNavKey.Detail) {
             viewModel.onIntent(LeasesIntent.SelectLeaseForDetail(uiState.leases.firstOrNull { it.id == currentKey.leaseId }))
         } else {
@@ -90,11 +72,10 @@ fun LeasesScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         NavDisplay(
-            backStack = subBackStack,
+            backStack = navigator.backStack(),
             onBack = {
-                if (subBackStack.size > 1) {
-                    subBackStack.removeLastOrNull()
-                    val currentKey = subBackStack.lastOrNull()
+                if (navigator.popBack()) {
+                    val currentKey = navigator.current()
                     if (currentKey is LeasesNavKey.Detail) {
                         viewModel.onIntent(LeasesIntent.SelectLeaseForDetail(uiState.leases.firstOrNull { it.id == currentKey.leaseId }))
                     } else {
@@ -102,83 +83,73 @@ fun LeasesScreen(
                     }
                 }
             },
-            entryProvider = { key: LeasesNavKey ->
+            entryProvider = { key: NavKey ->
                 when (key) {
                     LeasesNavKey.List -> NavEntry(key) {
                         LeasesGridContent(
                             uiState = uiState,
-                            residenceUnits = residenceUnits,
-                            members = members,
-                            isAuthorized = isAuthorized,
-                            onNewLeaseClick = { viewModel.onIntent(LeasesIntent.SetShowWizard(true)) },
+                            residenceUnits = uiState.units,
+                            members = uiState.members,
+                            isAuthorized = uiState.isAuthorized,
+                            currencySymbol = uiState.currencySymbol,
+                            onNewLeaseClick = { navigator.push(LeasesNavKey.CreateLease("")) },
                             onFilterSelected = { filter -> viewModel.onIntent(LeasesIntent.SetFilter(filter)) },
                             onLeaseClick = { lease ->
                                 viewModel.onIntent(LeasesIntent.SelectLeaseForDetail(lease))
-                                subBackStack.add(LeasesNavKey.Detail(lease.id))
+                                navigator.push(LeasesNavKey.Detail(lease.id))
                             }
                         )
                     }
 
                     is LeasesNavKey.Detail -> NavEntry(key) {
-                        val lease = uiState.leases.firstOrNull { it.id == key.leaseId }
-                            ?: uiState.selectedLeaseForDetail
-
-                        if (lease != null) {
-                            val matchedUnit = residenceUnits.firstOrNull { it.id == lease.residenceUnitId }
-                            val matchedTenant = members.firstOrNull { it.userId == lease.tenantId }
-
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(20.dp)
-                            ) {
-                                LeaseDetailHeader(
-                                    lease = lease,
-                                    onBackClick = {
-                                        viewModel.onIntent(LeasesIntent.SelectLeaseForDetail(null))
-                                        if (subBackStack.size > 1) {
-                                            subBackStack.removeLastOrNull()
-                                        }
-                                    }
-                                )
-
-                                HorizontalDivider()
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(24.dp)
-                                ) {
-                                    LeaseDetailInfoAndLedger(
-                                        lease = lease,
-                                        matchedUnit = matchedUnit,
-                                        matchedTenant = matchedTenant,
-                                        modifier = Modifier.weight(1.2f)
-                                    )
-
-                                    LeaseDetailAdminActions(
-                                        lease = lease,
-                                        matchedUnit = matchedUnit,
-                                        onRecordPayment = { amount, category ->
-                                            viewModel.onIntent(LeasesIntent.RecordPayment(token, residenceId, lease.id, amount, category))
-                                        },
-                                        onSignContract = {
-                                            viewModel.onIntent(LeasesIntent.UpdateStatus(token, residenceId, lease.id, LeaseStatusDto.SIGNED_ACTIVE))
-                                        },
-                                        onTerminateClick = {
-                                            viewModel.onIntent(LeasesIntent.SetShowTerminateConfirmation(true))
-                                        },
-                                        errorMessage = uiState.errorMessage,
-                                        modifier = Modifier.weight(0.8f)
-                                    )
-                                }
+                        LeaseDetailScreen(
+                            uiState,
+                            key,
+                            onEditClick = { leaseId ->
+                                navigator.push(LeasesNavKey.CreateLease(draftLeaseId = leaseId))
+                            },
+                            onDeleteClick = { leaseId ->
+                                viewModel.onIntent(LeasesIntent.DeleteLease(leaseId))
+                                navigator.popBack()
+                            },
+                            onRecordPayment = { amount, leaseId, category ->
+                                viewModel.onIntent(LeasesIntent.RecordPayment(leaseId, amount, category))
+                            },
+                            onSignContract = { leaseId, status ->
+                                viewModel.onIntent(LeasesIntent.UpdateStatus(leaseId, status))
+                            },
+                            onTerminateClick = {
+                                viewModel.onIntent(LeasesIntent.SetShowTerminateConfirmation(true))
+                            },
+                            goBack = { navigator.popBack() },
+                            onBackClick = {
+                                viewModel.onIntent(LeasesIntent.SelectLeaseForDetail(null))
+                                navigator.popBack()
                             }
-                        } else {
-                            LaunchedEffect(key.leaseId) {
-                                if (subBackStack.size > 1) {
-                                    subBackStack.removeLastOrNull()
-                                }
-                            }
-                        }
+                        )
                     }
+
+                    is LeasesNavKey.CreateLease -> NavEntry(key) {
+                        LeaseWizardScreen(
+                            residenceId = uiState.activeResidence?.residenceId,
+                            currencySymbol = uiState.currencySymbol,
+                            draftLeaseId = key.draftLeaseId ?: uiState.draftLeaseId,
+                            initialResidenceUnitId = key.unitId.ifBlank { null },
+                            onNavigateBack = {
+                                viewModel.onIntent(LeasesIntent.Refresh)
+                                navigator.popBack()
+                            },
+                            onLeaseFinalized = { finalizedLeaseId ->
+                                viewModel.onIntent(LeasesIntent.Refresh)
+                                navigator.popBack()
+                                val targetLease = uiState.leases.firstOrNull { it.id == finalizedLeaseId }
+                                viewModel.onIntent(LeasesIntent.SelectLeaseForDetail(targetLease))
+                                navigator.push(LeasesNavKey.Detail(finalizedLeaseId))
+                            }
+                        )
+                    }
+
+                    else -> NavEntry(key) {}
                 }
             }
         )
@@ -190,20 +161,7 @@ fun LeasesScreen(
         LeaseTerminateDialog(
             onDismiss = { viewModel.onIntent(LeasesIntent.SetShowTerminateConfirmation(false)) },
             onConfirm = {
-                viewModel.onIntent(LeasesIntent.UpdateStatus(token, residenceId, lease.id, LeaseStatusDto.TERMINATED))
-            }
-        )
-    }
-
-    if (uiState.showWizard) {
-        LeaseWizardDialog(
-            jwtToken = jwtToken,
-            residenceUnits = residenceUnits,
-            isLoading = uiState.isLoading,
-            errorMessage = uiState.errorMessage,
-            onDismiss = { viewModel.onIntent(LeasesIntent.SetShowWizard(false)) },
-            onSubmit = { unitId, request ->
-                viewModel.onIntent(LeasesIntent.CreateLease(token, residenceId, unitId, request))
+                viewModel.onIntent(LeasesIntent.UpdateStatus(lease.id, LeaseStatusDto.TERMINATED))
             }
         )
     }
@@ -211,42 +169,46 @@ fun LeasesScreen(
 
 @Composable
 fun LeasesGridContent(
+    modifier: Modifier = Modifier,
     uiState: LeasesUiState,
     residenceUnits: List<ResidenceUnitDto>,
     members: List<ResidenceMemberSummaryDto>,
     isAuthorized: Boolean,
+    currencySymbol: String = AppCurrency.DEFAULT.symbol,
     onNewLeaseClick: () -> Unit,
     onFilterSelected: (String) -> Unit,
     onLeaseClick: (LeaseDto) -> Unit,
-    modifier: Modifier = Modifier
 ) {
     val filteredLeases = remember(uiState.leases, uiState.activeFilter) {
         val list = uiState.leases
         when (uiState.activeFilter) {
+            "DRAFT" -> list.filter { it.status == LeaseStatusDto.DRAFT }
             "ACTIVE" -> list.filter { it.status == LeaseStatusDto.SIGNED_ACTIVE }
             "PENDING" -> list.filter {
                 it.status == LeaseStatusDto.PENDING_PAYMENT ||
-                it.status == LeaseStatusDto.PENDING_SIGNATURE ||
                 it.status == LeaseStatusDto.DOWN_PAYMENT_PAID ||
-                it.status == LeaseStatusDto.PARTIALLY_PAID
+                it.status == LeaseStatusDto.PARTIALLY_PAID ||
+                it.status == LeaseStatusDto.PENDING_SIGNATURE
             }
+            "TERMINATED" -> list.filter { it.status == LeaseStatusDto.TERMINATED }
             else -> list
         }
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 300.dp),
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        columns = GridCells.Adaptive(minSize = 350.dp),
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        
         item(span = { GridItemSpan(maxLineSpan) }) {
             ResidTopAppBar(
-                title = "Contrats de Bail (Baux)",
+                title = "Contrats de bail",
                 actions = if (isAuthorized) {
                     listOf(
                         ResidAppBarAction(
-                            title = "Nouveau Bail",
+                            title = "Nouveau contrat",
                             icon = Icons.Default.Add,
                             onClick = onNewLeaseClick
                         )
@@ -262,31 +224,76 @@ fun LeasesGridContent(
             )
         }
 
-        if (filteredLeases.isEmpty()) {
+        if (uiState.isLoading) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(250.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+        } else if (filteredLeases.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "Aucun contrat ne correspond à ce filtre.",
+                        text = "Aucun bail trouvé",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.outline
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         } else {
             items(filteredLeases) { lease ->
-                val matchedUnit = residenceUnits.firstOrNull { it.id == lease.residenceUnitId }
-                val matchedTenant = members.firstOrNull { it.userId == lease.tenantId }
-
+                val unit = residenceUnits.firstOrNull { it.id == lease.residenceUnitId }
+                val tenants = members.filter { it.userId == lease.tenantId }
                 LeaseCard(
                     lease = lease,
-                    matchedUnit = matchedUnit,
-                    matchedTenant = matchedTenant,
+                    matchedUnit = unit,
+                    matchedTenant = tenants.firstOrNull(),
+                    currencySymbol = currencySymbol,
                     onClick = { onLeaseClick(lease) }
                 )
             }
         }
+
+        // Add Folder Card
+        if (isAuthorized) {
+            item {
+                LeaseAddFolderCard(
+                    onClick = onNewLeaseClick
+                )
+            }
+        }
+    }
+}
+
+@PreviewLightDark
+@Composable
+fun LeasesGridContentPreview() {
+    ResidTheme {
+        LeasesGridContent(
+            uiState = LeasesUiState(
+                leases = listOf(
+                    LeaseDto(
+                        id = "1",
+                        residenceUnitId = "1",
+                        tenantId = "1",
+                        startDate = "2023-01-01",
+                        endDate = "2023-12-31",
+                        monthlyRentAtSign = 1000.0,
+                        depositAmount = 500.0,
+                        status = LeaseStatusDto.SIGNED_ACTIVE,
+                        payments = emptyList(),
+                        guarantor = null,
+                        createdAt = "2023-01-01",
+                        updatedAt = "2023-01-01"
+                    )
+                )
+            ),
+            residenceUnits = emptyList(),
+            members = emptyList(),
+            onNewLeaseClick = { },
+            onFilterSelected = { },
+            onLeaseClick = { },
+            isAuthorized = true,
+        )
     }
 }

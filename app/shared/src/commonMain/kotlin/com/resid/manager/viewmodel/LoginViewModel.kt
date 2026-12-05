@@ -3,6 +3,7 @@ package com.resid.manager.viewmodel
 import androidx.lifecycle.viewModelScope
 import com.resid.manager.SessionStorage
 import com.resid.manager.base.MviViewModel
+import com.resid.manager.dto.AppCurrency
 import com.resid.manager.dto.ApplicationRequest
 import com.resid.manager.dto.CurrencyCodeDto
 import com.resid.manager.dto.EquipmentDto
@@ -20,6 +21,9 @@ import com.resid.manager.dto.RoleDto
 import com.resid.manager.dto.UserDto
 import com.resid.manager.dto.UserRole
 import com.resid.manager.dto.toUserRole
+import com.resid.manager.features.residences.usecase.PhotoUploadItem
+import com.resid.manager.features.residences.usecase.UpdateResidencePhotosUseCase
+import com.resid.manager.features.units.usecase.UpdateUnitPhotosUseCase
 import com.resid.manager.network.ApiClient
 import com.resid.manager.repository.AuthRepository
 import com.resid.manager.repository.LeaseRepository
@@ -34,6 +38,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 enum class AuthScreen {
     LOGIN,
@@ -47,8 +52,8 @@ enum class AppScreen(val title: String, val navPath: String) {
     UNITS("Unités / Logements", "units"),
     LEASES("Contrats de bail", "leases"),
     MEMBERS("Membres & Habilitations", "members"),
-    ELECTRICITY("Facturation Électricité", "electricity"),
-    TICKETS("Tickets d'Intervention", "tickets"),
+    ELECTRICITY("Électricité", "electricity"),
+    TICKETS("Maintenance", "tickets"),
     FINANCES("Cashflow & Finances", "finances"),
     PROFILE("Mon Compte", "profil")
 }
@@ -137,6 +142,8 @@ class LoginViewModel(
     private val leaseRepository: LeaseRepository,
     private val memberRepository: MemberRepository,
     private val searchResidencesUseCase: SearchResidencesUseCase,
+    private val updateResidencePhotosUseCase: UpdateResidencePhotosUseCase? = null,
+    private val updateUnitPhotosUseCase: UpdateUnitPhotosUseCase? = null,
     private val sessionStorage: SessionStorage? = null
 ) : MviViewModel<LoginUiState, LoginIntent, LoginEffect>(LoginUiState()) {
 
@@ -154,12 +161,13 @@ class LoginViewModel(
                     firstName = session.firstName,
                     lastName = session.lastName,
                     loggedInUser = UserDto(
-                        id = "",
-                        email = "",
+                        id = session.userId.orEmpty(),
+                        email = session.email.orEmpty(),
                         firstName = session.firstName,
                         lastName = session.lastName,
-                        phone = null,
+                        phone = session.phone,
                         birthDate = null,
+                        avatarUrl = session.avatarUrl,
                         createdAt = "",
                         updatedAt = ""
                     )
@@ -210,32 +218,10 @@ class LoginViewModel(
                     val list = response.body<List<EquipmentDto>>()
                     updateState { it.copy(availableEquipments = list) }
                 }
-            } catch (e: Exception) {}
+            } catch (_: Exception) {}
         }
     }
 
-    // Public setters for text fields to fully preserve standard login/register ui bindings
-    fun onEmailChanged(email: String) {
-        updateState { it.copy(email = email, errorMessage = null) }
-    }
-    fun onPasswordChanged(password: String) {
-        updateState { it.copy(passwordPlain = password, errorMessage = null) }
-    }
-    fun onFirstNameChanged(firstName: String) {
-        updateState { it.copy(firstName = firstName, errorMessage = null) }
-    }
-    fun onLastNameChanged(lastName: String) {
-        updateState { it.copy(lastName = lastName, errorMessage = null) }
-    }
-    fun onBirthDateChanged(birthDate: String) {
-        updateState { it.copy(birthDate = birthDate, errorMessage = null) }
-    }
-    fun onPhoneChanged(phone: String) {
-        updateState { it.copy(phone = phone, errorMessage = null) }
-    }
-    fun togglePasswordVisibility() {
-        updateState { it.copy(passwordVisible = !it.passwordVisible) }
-    }
     fun navigateToRegister() {
         updateState { it.copy(currentScreen = AuthScreen.REGISTER, errorMessage = null) }
     }
@@ -254,6 +240,18 @@ class LoginViewModel(
                 firstName = effectiveUser?.firstName ?: it.firstName,
                 lastName = effectiveUser?.lastName ?: it.lastName
             ) 
+        }
+        if (effectiveToken != null && effectiveUser != null) {
+            sessionStorage?.saveSession(
+                token = effectiveToken,
+                refreshToken = sessionStorage.loadSession()?.refreshToken,
+                fName = effectiveUser.firstName ?: "",
+                lName = effectiveUser.lastName ?: "",
+                avatarUrl = effectiveUser.avatarUrl,
+                email = effectiveUser.email,
+                userId = effectiveUser.id,
+                phone = effectiveUser.phone
+            )
         }
         fetchResidences(tokenOverride = effectiveToken)
     }
@@ -286,26 +284,28 @@ class LoginViewModel(
                 residenceRepository.fetchResidences(token)
                     .onSuccess { directory ->
                         val ownedContexts = directory.ownedResidences.map {
+                            val appCurrency = AppCurrency.fromCode(it.currencyCode.name)
                             ResidenceContext(
                                 residenceId = it.id,
                                 residenceName = it.name,
                                 residenceAddress = it.address,
                                 userRoleInResidence = UserRole.OWNER,
                                 totalUnits = it.totalUnits,
-                                currencySymbol = it.currencySymbol.label,
-                                currencyCode = it.currencyCode.name,
+                                currencySymbol = appCurrency.symbol,
+                                currencyCode = appCurrency.code,
                                 kWhPrice = it.kWhPrice
                             )
                         }
                         val associatedContexts = directory.associatedResidences.map {
+                            val appCurrency = com.resid.manager.dto.AppCurrency.fromCode(it.currencyCode.name)
                             ResidenceContext(
                                 residenceId = it.id,
                                 residenceName = it.name,
                                 residenceAddress = it.address,
                                 userRoleInResidence = it.roleDto.toUserRole(),
                                 totalUnits = it.totalUnits,
-                                currencySymbol = it.currencySymbol.label,
-                                currencyCode = it.currencyCode.name,
+                                currencySymbol = appCurrency.symbol,
+                                currencyCode = appCurrency.code,
                                 kWhPrice = it.kWhPrice
                             )
                         }
@@ -314,14 +314,20 @@ class LoginViewModel(
                         val savedResidenceId = autoSelectResidenceId ?: sessionStorage?.loadLastSelectedResidenceId()
 
                         updateState { state ->
-                            val targetSelection = if (savedResidenceId != null) {
-                                allResidences.find { res -> res.residenceId == savedResidenceId } ?: state.selectedResidenceContext ?: allResidences.firstOrNull()
+                            val targetSelection = if (allResidences.isEmpty()) {
+                                sessionStorage?.saveLastSelectedResidenceId("")
+                                null
+                            } else if (savedResidenceId != null && allResidences.any { it.residenceId == savedResidenceId }) {
+                                allResidences.find { res -> res.residenceId == savedResidenceId } ?: allResidences.firstOrNull()
                             } else {
-                                state.selectedResidenceContext ?: allResidences.firstOrNull()
+                                allResidences.find { res -> res.residenceId == state.selectedResidenceContext?.residenceId } ?: allResidences.firstOrNull()
                             }
                             state.copy(
                                 residences = allResidences,
-                                selectedResidenceContext = targetSelection
+                                selectedResidenceContext = targetSelection,
+                                residenceUnits = if (targetSelection == null) emptyList() else state.residenceUnits,
+                                leases = if (targetSelection == null) emptyList() else state.leases,
+                                members = if (targetSelection == null) emptyList() else state.members
                             )
                         }
                         fetchResidenceUnits()
@@ -395,7 +401,9 @@ class LoginViewModel(
     }
 
     fun selectResidence(residence: ResidenceContext) {
+        val now = com.resid.manager.getCurrentEpochMillis()
         sessionStorage?.saveLastSelectedResidenceId(residence.residenceId)
+        sessionStorage?.saveResidenceConsulted(residence.residenceId, now)
         updateState { it.copy(selectedResidenceContext = residence, residenceUnits = emptyList(), leases = emptyList(), members = emptyList()) }
         fetchResidenceUnits()
         fetchLeases()
@@ -406,7 +414,13 @@ class LoginViewModel(
         updateState { it.copy(currentAppScreen = screen, errorMessage = null) }
     }
 
-    fun createResidence(name: String, address: String, defaultCurrency: String, kWhPrice: Double) {
+    fun createResidence(
+        name: String,
+        address: String,
+        defaultCurrency: String,
+        kWhPrice: Double,
+        photos: List<PhotoUploadItem> = emptyList()
+    ) {
         val token = uiState.value.jwtToken ?: return
         updateState { it.copy(isLoading = true, errorMessage = null) }
 
@@ -415,6 +429,10 @@ class LoginViewModel(
                 residenceRepository.createResidence(token, ResidenceCreateRequest(name, address,
                     CurrencyCodeDto.valueOf(defaultCurrency), kWhPrice))
                     .onSuccess { created ->
+                        if (photos.isNotEmpty() && updateResidencePhotosUseCase != null) {
+                            updateResidencePhotosUseCase(token, created.id, photos)
+                        }
+                        sessionStorage?.saveLastSelectedResidenceId(created.id)
                         fetchResidences(autoSelectResidenceId = created.id)
                         updateState { it.copy(isLoading = false, showCreateResidenceDialog = false, errorMessage = null) }
                     }
@@ -455,12 +473,19 @@ class LoginViewModel(
 
     fun updateResidence(residenceId: String, name: String, address: String, kWhPrice: Double) {
         val token = uiState.value.jwtToken ?: return
+        val currentResidence = uiState.value.residences.firstOrNull { it.residenceId == residenceId }
+            ?: uiState.value.selectedResidenceContext
+        val targetCurrency = try {
+            currentResidence?.currencyCode?.let { CurrencyCodeDto.valueOf(it) } ?: CurrencyCodeDto.XOF
+        } catch (_: Exception) {
+            CurrencyCodeDto.XOF
+        }
         updateState { it.copy(isLoading = true, errorMessage = null) }
 
         viewModelScope.launch {
             try {
                 residenceRepository.updateResidence(token, residenceId, ResidenceCreateRequest(name, address,
-                    CurrencyCodeDto.XOF, kWhPrice))
+                    targetCurrency, kWhPrice))
                     .onSuccess {
                         fetchResidences()
                         updateState { it.copy(isLoading = false, errorMessage = null) }
@@ -472,6 +497,26 @@ class LoginViewModel(
                 updateState { it.copy(isLoading = false, errorMessage = "Erreur réseau : ${e.message}") }
             }
         }
+    }
+
+    fun onResidenceCurrencyUpdated(residenceId: String, newCurrencyCode: String) {
+        val symbol = com.resid.manager.dto.AppCurrency.fromCode(newCurrencyCode).symbol
+        updateState { state ->
+            val updatedList = state.residences.map { res ->
+                if (res.residenceId == residenceId) {
+                    res.copy(currencyCode = newCurrencyCode, currencySymbol = symbol)
+                } else {
+                    res
+                }
+            }
+            val updatedSelected = if (state.selectedResidenceContext?.residenceId == residenceId) {
+                state.selectedResidenceContext.copy(currencyCode = newCurrencyCode, currencySymbol = symbol)
+            } else {
+                state.selectedResidenceContext
+            }
+            state.copy(residences = updatedList, selectedResidenceContext = updatedSelected)
+        }
+        fetchResidences()
     }
 
     fun deleteResidence(residenceId: String) {
@@ -509,7 +554,9 @@ class LoginViewModel(
         nominalRent: Double,
         serviceCharges: Double,
         initialElectricityIndex: Double,
-        equipmentIds: List<String> = emptyList()
+        equipmentIds: List<String> = emptyList(),
+        photos: List<PhotoUploadItem> = emptyList(),
+        onSuccess: (String) -> Unit = {}
     ) {
         val token = uiState.value.jwtToken ?: return
         val residenceId = uiState.value.selectedResidenceContext?.residenceId ?: return
@@ -519,9 +566,13 @@ class LoginViewModel(
             try {
                 val request = ResidenceUnitCreateRequest(name, floor, type, nominalRent, serviceCharges, initialElectricityIndex, equipmentIds)
                 residenceUnitRepository.createResidenceUnit(token, residenceId, request)
-                    .onSuccess {
+                    .onSuccess { createdUnit ->
+                        if (photos.isNotEmpty() && updateUnitPhotosUseCase != null) {
+                            updateUnitPhotosUseCase(token, residenceId, createdUnit.id, photos)
+                        }
                         fetchResidenceUnits()
                         updateState { it.copy(isLoading = false, showCreateUnitDialog = false, errorMessage = null) }
+                        onSuccess(createdUnit.id)
                     }
                     .onFailure { exception ->
                         updateState { it.copy(isLoading = false, errorMessage = exception.message) }
@@ -664,7 +715,7 @@ class LoginViewModel(
 
         searchJob = viewModelScope.launch {
             try {
-                kotlinx.coroutines.delay(500)
+                kotlinx.coroutines.delay(500.milliseconds)
                 val token = uiState.value.jwtToken ?: return@launch
                 
                 searchResidencesUseCase(token, query)
@@ -674,7 +725,7 @@ class LoginViewModel(
                     .onFailure { exception ->
                         updateState { it.copy(errorMessage = exception.message, isSearching = false) }
                     }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 // Safely handle cancellation
             }
         }
@@ -712,10 +763,14 @@ class LoginViewModel(
                             )
                         }
                         sessionStorage?.saveSession(
-                            authResponse.token,
-                            authResponse.refreshToken,
-                            fName,
-                            lName
+                            token = authResponse.token,
+                            refreshToken = authResponse.refreshToken,
+                            fName = fName,
+                            lName = lName,
+                            avatarUrl = authResponse.user.avatarUrl,
+                            email = authResponse.user.email,
+                            userId = authResponse.user.id,
+                            phone = authResponse.user.phone
                         )
                         fetchResidences()
                     }
@@ -765,10 +820,14 @@ class LoginViewModel(
                         val fName = authResponse.user.firstName ?: "Utilisateur"
                         val lName = authResponse.user.lastName ?: ""
                         sessionStorage?.saveSession(
-                            authResponse.token,
-                            authResponse.refreshToken,
-                            fName,
-                            lName
+                            token = authResponse.token,
+                            refreshToken = authResponse.refreshToken,
+                            fName = fName,
+                            lName = lName,
+                            avatarUrl = authResponse.user.avatarUrl,
+                            email = authResponse.user.email,
+                            userId = authResponse.user.id,
+                            phone = authResponse.user.phone
                         )
                         fetchResidences()
                     }

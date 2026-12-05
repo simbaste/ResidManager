@@ -23,6 +23,7 @@ fun AppTextField(
     onValueChange: (String) -> Unit,
     label: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     placeholder: String? = null,
     isError: Boolean = false,
     errorMessage: String? = null,
@@ -73,6 +74,7 @@ fun AppTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        enabled = enabled,
         label = if (label.isNotBlank()) { { Text(label) } } else null,
         placeholder = placeholder?.let { { Text(it) } },
         isError = isError,

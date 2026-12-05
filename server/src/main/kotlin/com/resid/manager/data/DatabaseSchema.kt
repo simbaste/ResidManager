@@ -1,13 +1,14 @@
 package com.resid.manager.data
 
-import org.jetbrains.exposed.dao.UUIDEntity
-import org.jetbrains.exposed.dao.UUIDEntityClass
-import org.jetbrains.exposed.dao.id.EntityID
-import org.jetbrains.exposed.dao.id.UUIDTable
-import org.jetbrains.exposed.sql.ReferenceOption
-import org.jetbrains.exposed.sql.Table
-import org.jetbrains.exposed.sql.javatime.date
-import org.jetbrains.exposed.sql.javatime.datetime
+import org.jetbrains.exposed.v1.core.ReferenceOption
+import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.dao.id.EntityID
+import org.jetbrains.exposed.v1.core.dao.id.java.UUIDTable
+import org.jetbrains.exposed.v1.core.java.javaUUID
+import org.jetbrains.exposed.v1.dao.java.UUIDEntity
+import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
+import org.jetbrains.exposed.v1.javatime.date
+import org.jetbrains.exposed.v1.javatime.datetime
 import java.util.UUID
 
 // =========================================================================
@@ -21,6 +22,7 @@ object Users : UUIDTable("users") {
     val lastName = varchar("last_name", 100)
     val birthDate = date("birth_date").nullable()
     val phone = varchar("phone", 20).nullable()
+    val avatarUrl = text("avatar_url").nullable()
     val createdAt = datetime("created_at")
     val updatedAt = datetime("updated_at")
 }
@@ -38,6 +40,15 @@ object Residences : UUIDTable("residences") {
     val photoUrl = text("photo_url").nullable()
     val currencyId = reference("currency_id", Currencies, onDelete = ReferenceOption.RESTRICT)
     val kWhPrice = double("kwh_price")
+    val createdAt = datetime("created_at")
+    val updatedAt = datetime("updated_at")
+}
+
+object ResidencePhotos : UUIDTable("residence_photos") {
+    val residenceId = reference("residence_id", Residences, onDelete = ReferenceOption.CASCADE)
+    val url = text("url")
+    val description = varchar("description", 255).default("")
+    val sortOrder = integer("sort_order").default(0)
     val createdAt = datetime("created_at")
     val updatedAt = datetime("updated_at")
 }
@@ -71,6 +82,7 @@ object ResidenceUnits : UUIDTable("residence_units") {
     val serviceCharges = double("service_charges")
     val initialElectricityIndex = double("initial_electricity_index")
     val status = enumerationByName("status", ENUM_NAME_COLUMN_LENGTH, UnitStatus::class).default(UnitStatus.AVAILABLE)
+    val photoUrl = text("photo_url").nullable()
     val createdAt = datetime("created_at")
     val updatedAt = datetime("updated_at")
 
@@ -79,18 +91,41 @@ object ResidenceUnits : UUIDTable("residence_units") {
     }
 }
 
+object ResidenceUnitPhotos : UUIDTable("residence_unit_photos") {
+    val residenceUnitId = reference("residence_unit_id", ResidenceUnits, onDelete = ReferenceOption.CASCADE)
+    val url = text("url")
+    val description = varchar("description", 255).default("")
+    val sortOrder = integer("sort_order").default(0)
+    val createdAt = datetime("created_at")
+    val updatedAt = datetime("updated_at")
+}
+
+object Guarantors : UUIDTable("guarantors") {
+    val tenantId = reference("tenant_id", Users, onDelete = ReferenceOption.CASCADE)
+    val lastName = varchar("last_name", 100)
+    val firstName = varchar("first_name", 100)
+    val phone = varchar("phone", 50)
+    val monthlySalary = double("monthly_salary").nullable()
+    val relationship = varchar("relationship", 100).nullable()
+    val jobTitle = varchar("job_title", 150).nullable()
+    val employer = varchar("employer", 150).nullable()
+    val createdAt = datetime("created_at")
+    val updatedAt = datetime("updated_at")
+}
+
 object Leases : UUIDTable("leases") {
     val residenceUnitId = reference("residence_unit_id", ResidenceUnits, onDelete = ReferenceOption.RESTRICT)
-    val tenantId = reference("tenant_id", Users, onDelete = ReferenceOption.RESTRICT)
-    val durationMonths = integer("duration_months")
-    val paymentFrequencyDto = enumerationByName("payment_frequency", ENUM_NAME_COLUMN_LENGTH, PaymentFrequency::class)
-    val depositAmount = double("deposit_amount")
-    val depositStatusDto = enumerationByName("deposit_status", ENUM_NAME_COLUMN_LENGTH, DepositStatus::class).default(DepositStatus.PENDING)
-    val status = enumerationByName("status", ENUM_NAME_COLUMN_LENGTH, LeaseStatus::class).default(LeaseStatus.PENDING_PAYMENT) // PENDING_PAYMENT, PARTIALLY_PAID, PENDING_SIGNATURE, ACTIVE, TERMINATED
-    val startDate = date("start_date")
-    val endDate = date("end_date")
-    val advanceMonths = integer("advance_months").default(1)
-    val advancePaymentAmount = double("advance_payment_amount").default(0.0)
+    val tenantId = reference("tenant_id", Users, onDelete = ReferenceOption.RESTRICT).nullable()
+    val guarantorId = reference("guarantor_id", Guarantors, onDelete = ReferenceOption.SET_NULL).nullable()
+    val durationMonths = integer("duration_months").nullable()
+    val paymentFrequencyDto = enumerationByName("payment_frequency", ENUM_NAME_COLUMN_LENGTH, PaymentFrequency::class).nullable()
+    val depositAmount = double("deposit_amount").nullable()
+    val depositStatusDto = enumerationByName("deposit_status", ENUM_NAME_COLUMN_LENGTH, DepositStatus::class).default(DepositStatus.PENDING).nullable()
+    val status = enumerationByName("status", ENUM_NAME_COLUMN_LENGTH, LeaseStatus::class).default(LeaseStatus.DRAFT) // DRAFT, PENDING_PAYMENT, PARTIALLY_PAID, PENDING_SIGNATURE, ACTIVE, TERMINATED
+    val startDate = date("start_date").nullable()
+    val endDate = date("end_date").nullable()
+    val advanceMonths = integer("advance_months").default(1).nullable()
+    val advancePaymentAmount = double("advance_payment_amount").default(0.0).nullable()
     val createdAt = datetime("created_at")
     val updatedAt = datetime("updated_at")
 }
@@ -191,7 +226,7 @@ object FinancialTransactions : UUIDTable("financial_transactions") {
         },
         toDb = { it.name }
     ).nullable()
-    val relatedEntityId = uuid("related_entity_id").nullable()
+    val relatedEntityId = javaUUID("related_entity_id").nullable()
     val transactionDate = date("transaction_date")
     val createdAt = datetime("created_at")
     val updatedAt = datetime("updated_at")
@@ -224,6 +259,7 @@ class User(id: EntityID<UUID>) : UUIDEntity(id) {
     var lastName by Users.lastName
     var birthDate by Users.birthDate
     var phone by Users.phone
+    var avatarUrl by Users.avatarUrl
     var createdAt by Users.createdAt
     var updatedAt by Users.updatedAt
 }
@@ -247,6 +283,19 @@ class Residence(id: EntityID<UUID>) : UUIDEntity(id) {
     var kWhPrice by Residences.kWhPrice
     var createdAt by Residences.createdAt
     var updatedAt by Residences.updatedAt
+
+    val photos by ResidencePhoto referrersOn ResidencePhotos.residenceId
+}
+
+class ResidencePhoto(id: EntityID<UUID>) : UUIDEntity(id) {
+    companion object : UUIDEntityClass<ResidencePhoto>(ResidencePhotos)
+
+    var residence by Residence referencedOn ResidencePhotos.residenceId
+    var url by ResidencePhotos.url
+    var description by ResidencePhotos.description
+    var sortOrder by ResidencePhotos.sortOrder
+    var createdAt by ResidencePhotos.createdAt
+    var updatedAt by ResidencePhotos.updatedAt
 }
 
 class ResidenceUnit(id: EntityID<UUID>) : UUIDEntity(id) {
@@ -260,10 +309,23 @@ class ResidenceUnit(id: EntityID<UUID>) : UUIDEntity(id) {
     var serviceCharges by ResidenceUnits.serviceCharges
     var initialElectricityIndex by ResidenceUnits.initialElectricityIndex
     var status by ResidenceUnits.status
+    var photoUrl by ResidenceUnits.photoUrl
     var createdAt by ResidenceUnits.createdAt
     var updatedAt by ResidenceUnits.updatedAt
 
     var equipments by Equipment via ResidenceUnitEquipments
+    val photos by ResidenceUnitPhoto referrersOn ResidenceUnitPhotos.residenceUnitId
+}
+
+class ResidenceUnitPhoto(id: EntityID<UUID>) : UUIDEntity(id) {
+    companion object : UUIDEntityClass<ResidenceUnitPhoto>(ResidenceUnitPhotos)
+
+    var residenceUnit by ResidenceUnit referencedOn ResidenceUnitPhotos.residenceUnitId
+    var url by ResidenceUnitPhotos.url
+    var description by ResidenceUnitPhotos.description
+    var sortOrder by ResidenceUnitPhotos.sortOrder
+    var createdAt by ResidenceUnitPhotos.createdAt
+    var updatedAt by ResidenceUnitPhotos.updatedAt
 }
 
 class Equipment(id: EntityID<UUID>) : UUIDEntity(id) {
@@ -275,11 +337,27 @@ class Equipment(id: EntityID<UUID>) : UUIDEntity(id) {
     var updatedAt by Equipments.updatedAt
 }
 
+class Guarantor(id: EntityID<UUID>) : UUIDEntity(id) {
+    companion object : UUIDEntityClass<Guarantor>(Guarantors)
+
+    var tenant by User referencedOn Guarantors.tenantId
+    var lastName by Guarantors.lastName
+    var firstName by Guarantors.firstName
+    var phone by Guarantors.phone
+    var monthlySalary by Guarantors.monthlySalary
+    var relationship by Guarantors.relationship
+    var jobTitle by Guarantors.jobTitle
+    var employer by Guarantors.employer
+    var createdAt by Guarantors.createdAt
+    var updatedAt by Guarantors.updatedAt
+}
+
 class Lease(id: EntityID<UUID>) : UUIDEntity(id) {
     companion object : UUIDEntityClass<Lease>(Leases)
 
     var residenceUnit by ResidenceUnit referencedOn Leases.residenceUnitId
-    var tenant by User referencedOn Leases.tenantId
+    var tenant by User optionalReferencedOn Leases.tenantId
+    var guarantor by Guarantor optionalReferencedOn Leases.guarantorId
     var durationMonths by Leases.durationMonths
     var paymentFrequency by Leases.paymentFrequencyDto
     var depositAmount by Leases.depositAmount

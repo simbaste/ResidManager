@@ -15,11 +15,12 @@ import com.resid.manager.dto.InspectionReportDto
 import com.resid.manager.dto.InspectionReportItemDto
 import com.resid.manager.dto.InspectionReportUpdateRequest
 import io.ktor.http.HttpStatusCode
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
-import org.jetbrains.exposed.sql.and
-import org.jetbrains.exposed.sql.deleteWhere
-import org.jetbrains.exposed.sql.insert
-import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -226,7 +227,7 @@ object InspectionService {
             ?: throw HttpError(HttpStatusCode.NotFound, "Contrat de bail introuvable.")
 
         val residenceId = dbLease.residenceUnit.residence.id.value
-        val isTenant = dbLease.tenant.id.value == requesterId
+        val isTenant = dbLease.tenant?.id?.value == requesterId
 
         if (!isTenant && !isResidenceMember(requesterId, residenceId)) {
             throw HttpError(
@@ -253,7 +254,7 @@ object InspectionService {
 
         val dbLease = dbReport.lease
         val residenceId = dbLease.residenceUnit.residence.id.value
-        val isTenant = dbLease.tenant.id.value == requesterId
+        val isTenant = dbLease.tenant?.id?.value == requesterId
 
         if (!isTenant && !isResidenceMember(requesterId, residenceId)) {
             throw HttpError(

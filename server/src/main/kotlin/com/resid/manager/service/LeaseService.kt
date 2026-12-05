@@ -5,6 +5,8 @@ import com.resid.manager.data.DepositStatus
 import com.resid.manager.data.EntityType
 import com.resid.manager.data.FinancialTransaction
 import com.resid.manager.data.FinancialTransactions
+import com.resid.manager.data.Guarantor
+import com.resid.manager.data.Guarantors
 import com.resid.manager.data.HttpError
 import com.resid.manager.data.InvitationStatus
 import com.resid.manager.data.Lease
@@ -23,19 +25,27 @@ import com.resid.manager.data.User
 import com.resid.manager.data.Users
 import com.resid.manager.data.convert
 import com.resid.manager.data.isManager
+import com.resid.manager.dto.GuarantorDto
 import com.resid.manager.dto.LeaseCategory
 import com.resid.manager.dto.LeaseCreateRequest
+import com.resid.manager.dto.LeaseDraftInitRequest
+import com.resid.manager.dto.LeaseDraftStepUpdateRequest
 import com.resid.manager.dto.LeaseDto
 import com.resid.manager.dto.LeasePaymentDto
 import com.resid.manager.dto.LeasePaymentRequest
 import com.resid.manager.dto.LeaseStatusDto
 import com.resid.manager.dto.LeaseUpdateRequest
 import com.resid.manager.dto.TransactionCategoryDto
+import com.resid.manager.dto.UserDto
 import io.ktor.http.HttpStatusCode
-import org.jetbrains.exposed.sql.Op
-import org.jetbrains.exposed.sql.and
-import org.jetbrains.exposed.sql.insert
-import org.jetbrains.exposed.sql.or
+import org.jetbrains.exposed.v1.core.Op
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.or
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -51,6 +61,289 @@ object LeaseService {
                 (ResidenceMembers.residenceId eq residenceId) and
                 (ResidenceMembers.status eq InvitationStatus.ACCEPTED)
             }.any { it[ResidenceMembers.role].isManager() }
+    }
+
+    suspend fun createDraftLease(requesterId: UUID, request: LeaseDraftInitRequest): LeaseDto = dbQuery {
+        val unitId = UUID.fromString(request.residenceUnitId)
+        val dbResidenceUnit = ResidenceUnit.findById(unitId)
+            ?: throw HttpError(HttpStatusCode.NotFound, "Logement introuvable.")
+
+        val residenceId = dbResidenceUnit.residence.id.value
+        if (!isResidenceManager(requesterId, residenceId)) {
+            throw HttpError(
+                HttpStatusCode.Forbidden,
+                "Accès interdit : Seuls les administrateurs et gestionnaires peuvent créer des contrats de bail."
+            )
+        }
+
+        // Anti-duplicate protection: If an ongoing lease (non-TERMINATED) already exists for this unit, return it
+        val existingOngoingLease = Lease.find {
+            (Leases.residenceUnitId eq unitId) and (Leases.status neq LeaseStatus.TERMINATED)
+        }.firstOrNull()
+
+        if (existingOngoingLease != null) {
+            return@dbQuery existingOngoingLease.toDto()
+        }
+
+        val now = LocalDateTime.now()
+        val newDraft = Lease.new {
+            this.residenceUnit = dbResidenceUnit
+            this.status = LeaseStatus.DRAFT
+            this.createdAt = now
+            this.updatedAt = now
+        }
+        
+        newDraft.flush()
+        newDraft.toDto()
+    }
+
+    suspend fun updateDraftLeaseStep(
+        requesterId: UUID,
+        leaseId: UUID,
+        request: LeaseDraftStepUpdateRequest
+    ): LeaseDto = dbQuery {
+        val dbLease = Lease.findById(leaseId)
+            ?: throw HttpError(HttpStatusCode.NotFound, "Contrat de bail introuvable.")
+
+        val residenceId = dbLease.residenceUnit.residence.id.value
+        if (!isResidenceManager(requesterId, residenceId)) {
+            throw HttpError(
+                HttpStatusCode.Forbidden,
+                "Accès interdit : Seuls les administrateurs et gestionnaires peuvent modifier un contrat de bail."
+            )
+        }
+
+        // Allow draft step updates on all pre-signature statuses
+        val editableStatuses = listOf(
+            LeaseStatus.DRAFT,
+            LeaseStatus.PENDING_PAYMENT,
+            LeaseStatus.PARTIALLY_PAID,
+            LeaseStatus.DOWN_PAYMENT_PAID,
+            LeaseStatus.PENDING_SIGNATURE
+        )
+        if (dbLease.status !in editableStatuses) {
+            throw HttpError(
+                HttpStatusCode.BadRequest,
+                "Impossible de modifier un contrat déjà signé ou clôturé (${dbLease.status.name})."
+            )
+        }
+
+        val now = LocalDateTime.now()
+        
+        when (request.step) {
+            "TENANT" -> {
+                val dbTenant = if (request.tenantId != null) {
+                    User.findById(UUID.fromString(request.tenantId))
+                        ?: throw HttpError(HttpStatusCode.NotFound, "Locataire introuvable.")
+                } else if (request.inlineTenant != null) {
+                    val t = request.inlineTenant
+                    val existingUser = User.find { Users.email eq t.email.trim().lowercase() }.firstOrNull()
+                    if (existingUser != null) {
+                        existingUser
+                    } else {
+                        val hashedPwd = BCrypt.withDefaults().hashToString(12, "Test1234_".toCharArray())
+                        User.new {
+                            this.firstName = t.firstName.trim()
+                            this.lastName = t.lastName.trim()
+                            this.email = t.email.trim().lowercase()
+                            this.phone = t.phone?.trim()
+                            this.passwordHash = hashedPwd
+                            this.createdAt = now
+                            this.updatedAt = now
+                        }
+                    }
+                } else {
+                    throw HttpError(HttpStatusCode.BadRequest, "Veuillez spécifier un locataire.")
+                }
+                
+                // Assure residence membership for tenant
+                val existingMember = ResidenceMembers.select(ResidenceMembers.role)
+                    .where { (ResidenceMembers.residenceId eq residenceId) and (ResidenceMembers.userId eq dbTenant.id) }
+                    .singleOrNull()
+                
+                if (existingMember == null) {
+                    ResidenceMembers.insert {
+                        it[this.userId] = dbTenant.id
+                        it[this.residenceId] = residenceId
+                        it[role] = Role.TENANT
+                        it[status] = InvitationStatus.ACCEPTED
+                    }
+                }
+                dbLease.tenant = dbTenant
+
+                // If lease has no guarantor yet, check if this tenant already has a registered guarantor and auto-link it
+                if (dbLease.guarantor == null) {
+                    val existingGuarantor = Guarantor.find { Guarantors.tenantId eq dbTenant.id }
+                        .orderBy(Guarantors.updatedAt to SortOrder.DESC)
+                        .firstOrNull()
+                    if (existingGuarantor != null) {
+                        dbLease.guarantor = existingGuarantor
+                    }
+                }
+            }
+            "GUARANTOR" -> {
+                if (request.guarantorId != null) {
+                    val dbGuarantor = Guarantor.findById(UUID.fromString(request.guarantorId))
+                        ?: throw HttpError(HttpStatusCode.NotFound, "Garant introuvable.")
+                    dbLease.guarantor = dbGuarantor
+                } else if (request.guarantor != null) {
+                    val g = request.guarantor
+                    val dbGuarantor = Guarantor.new {
+                        this.tenant = dbLease.tenant ?: throw HttpError(HttpStatusCode.BadRequest, "Locataire non défini sur le brouillon")
+                        this.firstName = g.firstName
+                        this.lastName = g.lastName
+                        this.phone = g.phone
+                        this.monthlySalary = g.monthlySalary
+                        this.relationship = g.relationship
+                        this.jobTitle = g.jobTitle
+                        this.employer = g.employer
+                        this.createdAt = now
+                        this.updatedAt = now
+                    }
+                    dbLease.guarantor = dbGuarantor
+                }
+            }
+            "UNIT" -> {
+                if (request.residenceUnitId != null) {
+                    val newUnitId = UUID.fromString(request.residenceUnitId)
+                    if (dbLease.residenceUnit.id.value != newUnitId) {
+                        val newUnit = ResidenceUnit.findById(newUnitId)
+                            ?: throw HttpError(HttpStatusCode.NotFound, "Nouveau logement introuvable.")
+                        if (newUnit.residence.id.value != residenceId) {
+                            throw HttpError(HttpStatusCode.BadRequest, "Le logement doit appartenir à la même résidence.")
+                        }
+                        // Check if the new unit is already occupied by an active lease
+                        val activeLeaseExists = Leases.select(Leases.id).where {
+                            (Leases.residenceUnitId eq newUnitId) and
+                            (Leases.id neq leaseId) and
+                            (Leases.status eq LeaseStatus.SIGNED_ACTIVE)
+                        }.count() > 0
+
+                        if (activeLeaseExists) {
+                            throw HttpError(HttpStatusCode.Conflict, "Ce logement est déjà occupé par un bail actif.")
+                        }
+
+                        dbLease.residenceUnit = newUnit
+                    }
+                }
+            }
+            "FINANCIALS" -> {
+                if (request.depositAmount != null) dbLease.depositAmount = request.depositAmount
+                if (request.paymentFrequency != null) {
+                    dbLease.paymentFrequency = try {
+                        PaymentFrequency.valueOf(request.paymentFrequency)
+                    } catch (e: Exception) {
+                        PaymentFrequency.MONTHLY
+                    }
+                }
+                if (request.advanceMonths != null) dbLease.advanceMonths = request.advanceMonths
+                if (request.advancePaymentAmount != null) dbLease.advancePaymentAmount = request.advancePaymentAmount
+            }
+            "TIMELINE" -> {
+                if (request.startDate != null) dbLease.startDate = LocalDate.parse(request.startDate)
+                if (request.endDate != null) dbLease.endDate = LocalDate.parse(request.endDate)
+            }
+            "INVENTORY" -> {
+                // Custom inventory setup if needed on draft step
+            }
+        }
+
+        // Recalculate pre-signature status:
+        // Keep DRAFT until all required steps (tenant, dates, deposit, frequency) are fully completed
+        val isComplete = dbLease.tenant != null &&
+                dbLease.startDate != null &&
+                dbLease.endDate != null &&
+                dbLease.depositAmount != null &&
+                dbLease.paymentFrequency != null
+
+        if (!isComplete) {
+            dbLease.status = LeaseStatus.DRAFT
+        } else {
+            // All required steps are completed: calculate financial fulfillment status
+            val rentAndCharges = dbLease.residenceUnit.nominalRent + dbLease.residenceUnit.serviceCharges
+            val effectiveAdvanceMonths = dbLease.advanceMonths?.takeIf { it > 0 } ?: (if (dbLease.paymentFrequency == PaymentFrequency.ANNUAL) 12 else 1)
+            val totalExpected = (dbLease.depositAmount ?: 0.0) + (effectiveAdvanceMonths * rentAndCharges)
+            val advancePayment = dbLease.advancePaymentAmount ?: 0.0
+
+            dbLease.status = when {
+                advancePayment >= totalExpected -> LeaseStatus.PENDING_SIGNATURE
+                advancePayment > 0.0 -> LeaseStatus.PARTIALLY_PAID
+                else -> LeaseStatus.DOWN_PAYMENT_PAID
+            }
+            dbLease.depositStatus = if (advancePayment >= (dbLease.depositAmount ?: 0.0)) DepositStatus.PAID else DepositStatus.PENDING
+        }
+        
+        dbLease.updatedAt = now
+        dbLease.flush()
+        dbLease.toDto()
+    }
+
+    suspend fun activateDraftLease(requesterId: UUID, leaseId: UUID): LeaseDto = dbQuery {
+        val dbLease = Lease.findById(leaseId)
+            ?: throw HttpError(HttpStatusCode.NotFound, "Contrat de bail introuvable.")
+
+        val residenceId = dbLease.residenceUnit.residence.id.value
+        if (!isResidenceManager(requesterId, residenceId)) {
+            throw HttpError(
+                HttpStatusCode.Forbidden,
+                "Accès interdit : Seuls les administrateurs et gestionnaires peuvent modifier un contrat de bail."
+            )
+        }
+
+        val editableStatuses = listOf(
+            LeaseStatus.DRAFT,
+            LeaseStatus.PENDING_PAYMENT,
+            LeaseStatus.PARTIALLY_PAID,
+            LeaseStatus.DOWN_PAYMENT_PAID,
+            LeaseStatus.PENDING_SIGNATURE
+        )
+        if (dbLease.status !in editableStatuses) {
+            throw HttpError(HttpStatusCode.BadRequest, "Le contrat ne peut plus être activé (${dbLease.status.name}).")
+        }
+        
+        // Ensure all required fields are set before activating
+        if (dbLease.tenant == null || dbLease.startDate == null || dbLease.endDate == null || dbLease.depositAmount == null || dbLease.paymentFrequency == null) {
+            throw HttpError(HttpStatusCode.BadRequest, "Veuillez remplir toutes les informations obligatoires (Locataire, Dates, Montants, Fréquence).")
+        }
+
+        val now = LocalDateTime.now()
+        
+        dbLease.depositStatus = if ((dbLease.advancePaymentAmount ?: 0.0) >= (dbLease.depositAmount ?: 0.0)) DepositStatus.PAID else DepositStatus.PENDING
+        
+        val effectiveAdvanceMonths = dbLease.advanceMonths?.takeIf { it > 0 } ?: (if (dbLease.paymentFrequency == PaymentFrequency.ANNUAL) 12 else 1)
+        val rentAndCharges = dbLease.residenceUnit.nominalRent + dbLease.residenceUnit.serviceCharges
+        val totalExpectedInitialPayment = (dbLease.depositAmount ?: 0.0) + (effectiveAdvanceMonths * rentAndCharges)
+        
+        dbLease.status = when {
+            (dbLease.advancePaymentAmount ?: 0.0) >= totalExpectedInitialPayment -> LeaseStatus.PENDING_SIGNATURE
+            (dbLease.advancePaymentAmount ?: 0.0) > 0.0 -> LeaseStatus.PARTIALLY_PAID
+            else -> LeaseStatus.DOWN_PAYMENT_PAID
+        }
+
+        dbLease.updatedAt = now
+        dbLease.flush()
+        
+        // Update unit status
+        dbLease.residenceUnit.status = UnitStatus.OCCUPIED
+        dbLease.residenceUnit.flush()
+
+        // Optionally, record initial payment transaction if > 0
+        if ((dbLease.advancePaymentAmount ?: 0.0) > 0.0) {
+            FinancialTransaction.new {
+                this.residence = dbLease.residenceUnit.residence
+                this.type = TransactionType.INCOME
+                this.category = TransactionCategory.LEASE_PAYMENT
+                this.amount = dbLease.advancePaymentAmount ?: 0.0
+                this.description = "Paiement initial (caution + loyer d'avance) pour le bail ${dbLease.id.value}"
+                this.relatedEntityType = EntityType.BAIL
+                this.relatedEntityId = leaseId
+                this.transactionDate = now.toLocalDate()
+                this.createdAt = now
+                this.updatedAt = now
+            }
+        }
+        
+        dbLease.toDto()
     }
 
     suspend fun createLease(
@@ -173,10 +466,34 @@ object LeaseService {
         }
 
         val now = LocalDateTime.now(Clock.systemUTC())
+
+        // 3.1 Fetch or create guarantor
+        val targetGuarantor: Guarantor? = if (!request.guarantorId.isNullOrBlank()) {
+            val gid = try { UUID.fromString(request.guarantorId) } catch (_: Exception) { null }
+            gid?.let { Guarantor.findById(it) }
+        } else if (request.guarantor != null && request.guarantor!!.lastName.isNotBlank() && request.guarantor!!.firstName.isNotBlank()) {
+            val gDto = request.guarantor!!
+            Guarantor.new {
+                this.tenant = dbTenant
+                this.lastName = gDto.lastName.trim()
+                this.firstName = gDto.firstName.trim()
+                this.phone = gDto.phone.trim()
+                this.monthlySalary = gDto.monthlySalary
+                this.relationship = gDto.relationship?.trim()?.takeIf { it.isNotBlank() }
+                this.jobTitle = gDto.jobTitle?.trim()?.takeIf { it.isNotBlank() }
+                this.employer = gDto.employer?.trim()?.takeIf { it.isNotBlank() }
+                this.createdAt = now
+                this.updatedAt = now
+            }
+        } else {
+            null
+        }
+
         // Create Lease record
         val newLease = Lease.new {
             this.residenceUnit = dbResidenceUnit
             this.tenant = dbTenant
+            this.guarantor = targetGuarantor
             this.durationMonths = if (duration <= 0) 12 else duration
             this.paymentFrequency = paymentFrequencyDto
             this.depositAmount = request.depositAmount
@@ -244,20 +561,36 @@ object LeaseService {
             )
         }
 
+        val guarantorDto = newLease.guarantor?.let { g ->
+            com.resid.manager.dto.GuarantorDto(
+                id = g.id.value.toString(),
+                tenantId = g.tenant.id.value.toString(),
+                lastName = g.lastName,
+                firstName = g.firstName,
+                phone = g.phone,
+                monthlySalary = g.monthlySalary,
+                relationship = g.relationship,
+                jobTitle = g.jobTitle,
+                employer = g.employer
+            )
+        }
+
         LeaseDto(
             id = newLease.id.value.toString(),
             residenceUnitId = newLease.residenceUnit.id.value.toString(),
-            tenantId = newLease.tenant.id.value.toString(),
-            startDate = newLease.startDate.toString(),
-            endDate = newLease.endDate.toString(),
+            tenantId = newLease.tenant?.id?.value?.toString(),
+            startDate = newLease.startDate?.toString(),
+            endDate = newLease.endDate?.toString(),
             depositAmount = newLease.depositAmount,
             monthlyRentAtSign = request.monthlyRentAtSign,
             status = initialStatus.convert(),
             createdAt = newLease.createdAt.toString(),
             updatedAt = newLease.updatedAt.toString(),
-            paymentFrequencyDto = newLease.paymentFrequency.convert(),
+            paymentFrequencyDto = newLease.paymentFrequency?.convert(),
             advanceMonths = newLease.advanceMonths,
             payments = payments,
+            guarantor = guarantorDto,
+            tenant = newLease.tenant?.toDto()
         )
     }
 
@@ -285,6 +618,19 @@ object LeaseService {
             )
         }
 
+        // If lease is already SIGNED_ACTIVE, core contract terms cannot be modified
+        val isSignedOrActive = dbLease.status == LeaseStatus.SIGNED_ACTIVE
+        if (isSignedOrActive) {
+            if (request.startDate != null || request.endDate != null ||
+                request.depositAmount != null || request.advanceMonths != null ||
+                request.paymentFrequency != null) {
+                throw HttpError(
+                    HttpStatusCode.BadRequest,
+                    "Impossible de modifier les clauses initiales (dates, loyer, caution) d'un contrat de bail déjà signé/actif."
+                )
+            }
+        }
+
         // 1. Update dates if supplied
         var newStart = dbLease.startDate
         var newEnd = dbLease.endDate
@@ -305,13 +651,17 @@ object LeaseService {
             }
         }
 
-        if (newEnd.isBefore(newStart) || newEnd.isEqual(newStart)) {
-            throw HttpError(HttpStatusCode.BadRequest, "La date de fin doit être strictement postérieure à la date de début.")
+        if (newEnd != null && newStart != null) {
+            if (newEnd.isBefore(newStart) || newEnd.isEqual(newStart)) {
+                throw HttpError(HttpStatusCode.BadRequest, "La date de fin doit être strictement postérieure à la date de début.")
+            }
         }
 
         dbLease.startDate = newStart
         dbLease.endDate = newEnd
-        dbLease.durationMonths = java.time.temporal.ChronoUnit.MONTHS.between(newStart, newEnd).toInt().coerceAtLeast(1)
+        if (newStart != null && newEnd != null) {
+            dbLease.durationMonths = java.time.temporal.ChronoUnit.MONTHS.between(newStart, newEnd).toInt().coerceAtLeast(1)
+        }
 
         // 2. Update financial parameters
         request.depositAmount?.let {
@@ -348,8 +698,9 @@ object LeaseService {
                 ((FinancialTransactions.category eq TransactionCategory.RENT) or (FinancialTransactions.category eq TransactionCategory.LEASE_PAYMENT))
             }.sumOf { it.amount }
 
-            val requiredCaution = dbLease.depositAmount
-            val requiredRent = dbLease.advanceMonths * (dbLease.residenceUnit.nominalRent + dbLease.residenceUnit.serviceCharges)
+            val requiredCaution = dbLease.depositAmount ?: 0.0
+            val effectiveAdvanceMonths = dbLease.advanceMonths?.takeIf { it > 0 } ?: (if (dbLease.paymentFrequency == PaymentFrequency.ANNUAL) 12 else 1)
+            val requiredRent = effectiveAdvanceMonths * (dbLease.residenceUnit.nominalRent + dbLease.residenceUnit.serviceCharges)
 
             dbLease.status = if (totalPaidCaution >= requiredCaution && totalPaidRent >= requiredRent) {
                 LeaseStatus.PENDING_SIGNATURE
@@ -381,17 +732,19 @@ object LeaseService {
         LeaseDto(
             id = dbLease.id.value.toString(),
             residenceUnitId = dbLease.residenceUnit.id.value.toString(),
-            tenantId = dbLease.tenant.id.value.toString(),
-            startDate = dbLease.startDate.toString(),
-            endDate = dbLease.endDate.toString(),
+            tenantId = dbLease.tenant?.id?.value?.toString(),
+            startDate = dbLease.startDate?.toString(),
+            endDate = dbLease.endDate?.toString(),
             depositAmount = dbLease.depositAmount,
             monthlyRentAtSign = dbLease.residenceUnit.nominalRent,
             status = dbLease.status.convert(),
             createdAt = dbLease.createdAt.toString(),
             updatedAt = dbLease.updatedAt.toString(),
-            paymentFrequencyDto = dbLease.paymentFrequency.convert(),
+            paymentFrequencyDto = dbLease.paymentFrequency?.convert(),
             advanceMonths = dbLease.advanceMonths,
-            payments = previousPayments
+            payments = previousPayments,
+            tenant = dbLease.tenant?.toDto(),
+            guarantor = dbLease.guarantor?.toDto()
         )
     }
 
@@ -423,20 +776,56 @@ object LeaseService {
                     )
                 }
 
+                val guarantorDto = lease.guarantor?.let { g ->
+                    com.resid.manager.dto.GuarantorDto(
+                        id = g.id.value.toString(),
+                        tenantId = g.tenant.id.value.toString(),
+                        lastName = g.lastName,
+                        firstName = g.firstName,
+                        phone = g.phone,
+                        monthlySalary = g.monthlySalary,
+                        relationship = g.relationship,
+                        jobTitle = g.jobTitle,
+                        employer = g.employer
+                    )
+                }
+
+                val tenantDto = lease.tenant?.toDto()
+
                 LeaseDto(
                     id = lease.id.value.toString(),
                     residenceUnitId = lease.residenceUnit.id.value.toString(),
-                    tenantId = lease.tenant.id.value.toString(),
-                    startDate = lease.startDate.toString(),
-                    endDate = lease.endDate.toString(),
+                    tenantId = lease.tenant?.id?.value?.toString(),
+                    startDate = lease.startDate?.toString(),
+                    endDate = lease.endDate?.toString(),
                     depositAmount = lease.depositAmount,
                     monthlyRentAtSign = lease.residenceUnit.nominalRent,
                     status = lease.status.convert(),
                     createdAt = lease.createdAt.toString(),
                     updatedAt = lease.updatedAt.toString(),
-                    paymentFrequencyDto = lease.paymentFrequency.convert(),
+                    paymentFrequencyDto = lease.paymentFrequency?.convert(),
                     advanceMonths = lease.advanceMonths,
-                    payments = previousPayments
+                    payments = previousPayments,
+                    guarantor = guarantorDto,
+                    tenant = tenantDto
+                )
+            }
+    }
+
+    suspend fun getGuarantorsByTenant(tenantId: UUID): List<com.resid.manager.dto.GuarantorDto> = dbQuery {
+        Guarantor.find { Guarantors.tenantId eq tenantId }
+            .orderBy(Guarantors.updatedAt to SortOrder.DESC)
+            .map { g ->
+                com.resid.manager.dto.GuarantorDto(
+                    id = g.id.value.toString(),
+                    tenantId = g.tenant.id.value.toString(),
+                    lastName = g.lastName,
+                    firstName = g.firstName,
+                    phone = g.phone,
+                    monthlySalary = g.monthlySalary,
+                    relationship = g.relationship,
+                    jobTitle = g.jobTitle,
+                    employer = g.employer
                 )
             }
     }
@@ -483,11 +872,30 @@ object LeaseService {
             ((FinancialTransactions.category eq TransactionCategory.RENT) or (FinancialTransactions.category eq TransactionCategory.LEASE_PAYMENT))
         }.sumOf { it.amount }
 
+        val requiredCaution = dbLease.depositAmount ?: 0.0
+        val effectiveAdvanceMonths = dbLease.advanceMonths?.takeIf { it > 0 } ?: (if (dbLease.paymentFrequency == PaymentFrequency.ANNUAL) 12 else 1)
+        val requiredRent = effectiveAdvanceMonths * (dbLease.residenceUnit.nominalRent + dbLease.residenceUnit.serviceCharges)
+
+        if (request.category == TransactionCategoryDto.DEPOSIT) {
+            val remainingCaution = maxOf(0.0, requiredCaution - previousPaidCaution)
+            if (request.amountPaid > remainingCaution) {
+                throw HttpError(
+                    HttpStatusCode.BadRequest,
+                    "Le montant saisi (${request.amountPaid}) dépasse le solde restant de la caution ($remainingCaution)."
+                )
+            }
+        } else if (request.category == TransactionCategoryDto.RENT) {
+            val remainingRent = maxOf(0.0, requiredRent - previousPaidRent)
+            if (request.amountPaid > remainingRent) {
+                throw HttpError(
+                    HttpStatusCode.BadRequest,
+                    "Le montant saisi (${request.amountPaid}) dépasse le solde restant des loyers d'avance ($remainingRent)."
+                )
+            }
+        }
+
         val totalPaidCaution = previousPaidCaution + if (request.category == TransactionCategoryDto.DEPOSIT) request.amountPaid else 0.0
         val totalPaidRent = previousPaidRent + if (request.category == TransactionCategoryDto.RENT) request.amountPaid else 0.0
-
-        val requiredCaution = dbLease.depositAmount
-        val requiredRent = dbLease.advanceMonths * (dbLease.residenceUnit.nominalRent + dbLease.residenceUnit.serviceCharges)
 
         val newStatus = if (totalPaidCaution >= requiredCaution && totalPaidRent >= requiredRent) {
             LeaseStatus.PENDING_SIGNATURE
@@ -538,17 +946,19 @@ object LeaseService {
         LeaseDto(
             id = dbLease.id.value.toString(),
             residenceUnitId = dbLease.residenceUnit.id.value.toString(),
-            tenantId = dbLease.tenant.id.value.toString(),
-            startDate = dbLease.startDate.toString(),
-            endDate = dbLease.endDate.toString(),
+            tenantId = dbLease.tenant?.id?.value?.toString(),
+            startDate = dbLease.startDate?.toString(),
+            endDate = dbLease.endDate?.toString(),
             depositAmount = dbLease.depositAmount,
             monthlyRentAtSign = dbLease.residenceUnit.nominalRent,
             status = newStatus.convert(),
             createdAt = dbLease.createdAt.toString(),
             updatedAt = dbLease.updatedAt.toString(),
-            paymentFrequencyDto = dbLease.paymentFrequency.convert(),
+            paymentFrequencyDto = dbLease.paymentFrequency?.convert(),
             advanceMonths = dbLease.advanceMonths,
-            payments = previousPayments
+            payments = previousPayments,
+            tenant = dbLease.tenant?.toDto(),
+            guarantor = dbLease.guarantor?.toDto()
         )
     }
 
@@ -586,6 +996,12 @@ object LeaseService {
         }
 
         when (newStatus) {
+            LeaseStatusDto.DRAFT -> {
+                throw HttpError(
+                    HttpStatusCode.BadRequest,
+                    "Transition impossible : un contrat existant ne peut pas redevenir un brouillon (DRAFT)."
+                )
+            }
             LeaseStatusDto.SIGNED_ACTIVE -> {
                 // To activate/sign the lease, payments must be satisfied (PENDING_SIGNATURE)
                 // Or transitioning from an earlier payment step if manager explicitly validates full manual payment
@@ -650,6 +1066,82 @@ object LeaseService {
         dbLease.toDto()
     }
 
+    suspend fun deleteLease(
+        requesterId: UUID,
+        leaseId: UUID
+    ): Unit = dbQuery {
+        val dbLease = Lease.findById(leaseId)
+            ?: throw HttpError(HttpStatusCode.NotFound, "Contrat de bail introuvable.")
+
+        val residenceId = dbLease.residenceUnit.residence.id.value
+        if (!isResidenceManager(requesterId, residenceId)) {
+            throw HttpError(
+                HttpStatusCode.Forbidden,
+                "Accès interdit : Seuls les administrateurs et gestionnaires peuvent supprimer un contrat de bail."
+            )
+        }
+
+        // Security check: Delete is only allowed for unsigned leases
+        if (dbLease.status == LeaseStatus.SIGNED_ACTIVE || dbLease.status == LeaseStatus.TERMINATED) {
+            throw HttpError(
+                HttpStatusCode.Conflict,
+                "Impossible de supprimer un contrat de bail signé, actif ou clôturé."
+            )
+        }
+
+        // Clean up any financial transactions recorded for this draft/pending lease
+        val transactions = FinancialTransaction.find {
+            (FinancialTransactions.relatedEntityType eq EntityType.BAIL) and
+            (FinancialTransactions.relatedEntityId eq leaseId)
+        }
+        transactions.forEach { it.delete() }
+
+        // Free the unit if it was set to OCCUPIED by an advance draft activation
+        val unit = dbLease.residenceUnit
+        if (unit.status == UnitStatus.OCCUPIED) {
+            val otherActive = Leases.select(Leases.id).where {
+                (Leases.residenceUnitId eq unit.id.value) and
+                (Leases.id neq leaseId) and
+                (Leases.status eq LeaseStatus.SIGNED_ACTIVE)
+            }.count() > 0
+
+            if (!otherActive) {
+                unit.status = UnitStatus.AVAILABLE
+                unit.flush()
+            }
+        }
+
+        dbLease.delete()
+    }
+
+    private fun Guarantor.toDto(): GuarantorDto {
+        return GuarantorDto(
+            id = this.id.value.toString(),
+            tenantId = this.tenant.id.value.toString(),
+            lastName = this.lastName,
+            firstName = this.firstName,
+            phone = this.phone,
+            monthlySalary = this.monthlySalary,
+            relationship = this.relationship,
+            jobTitle = this.jobTitle,
+            employer = this.employer
+        )
+    }
+
+    private fun User.toDto(): UserDto {
+        return UserDto(
+            id = this.id.value.toString(),
+            email = this.email,
+            firstName = this.firstName,
+            lastName = this.lastName,
+            phone = this.phone,
+            birthDate = this.birthDate?.toString(),
+            avatarUrl = this.avatarUrl,
+            createdAt = this.createdAt.toString(),
+            updatedAt = this.updatedAt.toString()
+        )
+    }
+
     private fun Lease.toDto(): LeaseDto {
         val leaseEntityId = this.id.value
         val previousPayments = FinancialTransaction.find {
@@ -668,17 +1160,19 @@ object LeaseService {
         return LeaseDto(
             id = this.id.value.toString(),
             residenceUnitId = this.residenceUnit.id.value.toString(),
-            tenantId = this.tenant.id.value.toString(),
-            startDate = this.startDate.toString(),
-            endDate = this.endDate.toString(),
+            tenantId = this.tenant?.id?.value?.toString(),
+            startDate = this.startDate?.toString(),
+            endDate = this.endDate?.toString(),
             depositAmount = this.depositAmount,
             monthlyRentAtSign = this.residenceUnit.nominalRent,
             status = this.status.convert(),
             createdAt = this.createdAt.toString(),
             updatedAt = this.updatedAt.toString(),
-            paymentFrequencyDto = this.paymentFrequency.convert(),
+            paymentFrequencyDto = this.paymentFrequency?.convert(),
             advanceMonths = this.advanceMonths,
-            payments = previousPayments
+            payments = previousPayments,
+            guarantor = this.guarantor?.toDto(),
+            tenant = this.tenant?.toDto()
         )
     }
 }

@@ -24,36 +24,42 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import com.resid.manager.dto.AppCurrency
 import com.resid.manager.dto.ResidenceUnitDto
+import com.resid.manager.helpers.PreviewResidenceUnits
 import com.resid.manager.ui.components.AmountTextField
 import com.resid.manager.ui.components.AppTextField
+import com.resid.manager.ui.theme.ResidTheme
 
 @Composable
 fun WizardFinancialsStep(
+    modifier: Modifier = Modifier,
     selectedResidenceUnit: ResidenceUnitDto?,
     draftDepositAmount: String,
     draftPaymentFrequency: String,
     draftAdvanceMonths: String,
     draftAdvancePaymentAmount: String,
     draftPaymentMethod: String,
+    currencySymbol: String = AppCurrency.DEFAULT.symbol,
     onDepositAmountChanged: (String) -> Unit,
     onPaymentFrequencyChanged: (String) -> Unit,
     onAdvanceMonthsChanged: (String) -> Unit,
     onAdvancePaymentAmountChanged: (String) -> Unit,
     onPaymentMethodChanged: (String) -> Unit,
-    modifier: Modifier = Modifier
 ) {
     val isAnnual = draftPaymentFrequency == "ANNUAL"
     val focusManager = LocalFocusManager.current
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Étape 3 sur 4 : Conditions Financières", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text("Étape 4 : Conditions Financières", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 
         AmountTextField(
             value = draftDepositAmount,
             onValueChange = onDepositAmountChanged,
             label = "Montant du dépôt de garantie (Caution) *",
+            currencySymbol = currencySymbol,
             placeholder = "0.0",
             isError = (draftDepositAmount.toDoubleOrNull() ?: 0.0) < 0.0,
             imeAction = if (isAnnual) ImeAction.Next else ImeAction.Next,
@@ -65,15 +71,21 @@ fun WizardFinancialsStep(
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Button(
                 onClick = { onPaymentFrequencyChanged("MONTHLY") },
-                colors = ButtonDefaults.buttonColors(containerColor = if (draftPaymentFrequency == "MONTHLY") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (draftPaymentFrequency == "MONTHLY") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f),
+                    contentColor = if (draftPaymentFrequency == "MONTHLY") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(.6f)
+                ),
             ) {
-                Text("Mensuelle (MONTHLY)")
+                Text("Mensuelle")
             }
             Button(
                 onClick = { onPaymentFrequencyChanged("ANNUAL") },
-                colors = ButtonDefaults.buttonColors(containerColor = if (draftPaymentFrequency == "ANNUAL") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (draftPaymentFrequency == "ANNUAL") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f),
+                    contentColor = if (draftPaymentFrequency == "ANNUAL") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f)
+                ),
             ) {
-                Text("Annuelle (ANNUAL)")
+                Text("Annuelle")
             }
         }
 
@@ -94,7 +106,8 @@ fun WizardFinancialsStep(
         AmountTextField(
             value = draftAdvancePaymentAmount,
             onValueChange = onAdvancePaymentAmountChanged,
-            label = "Montant de l'acompte immédiat versé (XOF)",
+            label = "Montant de l'acompte immédiat versé ($currencySymbol)",
+            currencySymbol = currencySymbol,
             placeholder = "0.0",
             isError = (draftAdvancePaymentAmount.toDoubleOrNull() ?: 0.0) < 0.0,
             imeAction = ImeAction.Done,
@@ -111,19 +124,28 @@ fun WizardFinancialsStep(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = { onPaymentMethodChanged("CASH") },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (draftPaymentMethod == "CASH") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (draftPaymentMethod == "CASH") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f),
+                        contentColor = if (draftPaymentMethod == "CASH") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f)
+                    )
                 ) {
                     Text("Espèces")
                 }
                 Button(
                     onClick = { onPaymentMethodChanged("TRANSFER") },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (draftPaymentMethod == "TRANSFER") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (draftPaymentMethod == "TRANSFER") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f),
+                        contentColor = if (draftPaymentMethod == "TRANSFER") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f)
+                    )
                 ) {
                     Text("Virement")
                 }
                 Button(
                     onClick = { onPaymentMethodChanged("MOBILE") },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (draftPaymentMethod == "MOBILE") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (draftPaymentMethod == "MOBILE") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f),
+                        contentColor = if (draftPaymentMethod == "MOBILE") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f)
+                    )
                 ) {
                     Text("Mobile Money")
                 }
@@ -141,9 +163,9 @@ fun WizardFinancialsStep(
             val remainingToPay = totalRequiredToPay - acompteVal
 
             val (probadgeBg, probadgeColor, probadgeText) = when {
-                acompteVal <= 0.0 -> Triple(Color(0xFFFDE8E8), Color(0xFFBA1A1A), "[État cible : PENDING_PAYMENT] (Attente)")
-                acompteVal < totalRequiredToPay -> Triple(Color(0xFFFEF3C7), Color(0xFFD97706), "[État cible : PARTIALLY_PAID] (Acompte)")
-                else -> Triple(Color(0xFFE0E7FF), Color(0xFF1E3A8A), "[État cible : PENDING_SIGNATURE] (Solder / Prêt à signer)")
+                acompteVal <= 0.0 -> Triple(Color(0xFFFDE8E8), Color(0xFFBA1A1A), "[État cible : (Attente de paiement)]")
+                acompteVal < totalRequiredToPay -> Triple(Color(0xFFFEF3C7), Color(0xFFD97706), "[État cible : (Paiement Partiel)]")
+                else -> Triple(Color(0xFFE0E7FF), Color(0xFF1E3A8A), "[État cible : (Solder / Prêt à signer)]")
             }
 
             Card(
@@ -173,40 +195,60 @@ fun WizardFinancialsStep(
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Loyer mensuel :", style = MaterialTheme.typography.bodyMedium)
-                        Text("$rent XOF", style = MaterialTheme.typography.bodyMedium)
+                        Text("$rent $currencySymbol", style = MaterialTheme.typography.bodyMedium)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Charges fixes d'entretien :", style = MaterialTheme.typography.bodyMedium)
-                        Text("$charges XOF", style = MaterialTheme.typography.bodyMedium)
+                        Text("$charges $currencySymbol", style = MaterialTheme.typography.bodyMedium)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Dépôt de garantie (Caution) :", style = MaterialTheme.typography.bodyMedium)
-                        Text("$deposit XOF", style = MaterialTheme.typography.bodyMedium)
+                        Text("$deposit $currencySymbol", style = MaterialTheme.typography.bodyMedium)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(
                             text = if (!isAnnual) "Premier loyer échu (1 mois) :" else "Versement d'avance échu ($months mois) :",
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        Text("$firstRent XOF", style = MaterialTheme.typography.bodyMedium)
+                        Text("$firstRent $currencySymbol", style = MaterialTheme.typography.bodyMedium)
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("TOTAL REQUIS (Caution + Loyers) :", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                        Text("$totalRequiredToPay XOF", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("$totalRequiredToPay $currencySymbol", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Acompte versé :", style = MaterialTheme.typography.bodyMedium)
-                        Text("$acompteVal XOF", style = MaterialTheme.typography.bodyMedium)
+                        Text("$acompteVal $currencySymbol", style = MaterialTheme.typography.bodyMedium)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("RESTE À PAYER :", style = MaterialTheme.typography.titleMedium, color = if (remainingToPay > 0.0) Color(0xFFBA1A1A) else Color(0xFF006948))
-                        Text("${if (remainingToPay > 0.0) remainingToPay else 0.0} XOF", style = MaterialTheme.typography.titleMedium, color = if (remainingToPay > 0.0) Color(0xFFBA1A1A) else Color(0xFF006948))
+                        Text("${if (remainingToPay > 0.0) remainingToPay else 0.0} $currencySymbol", style = MaterialTheme.typography.titleMedium, color = if (remainingToPay > 0.0) Color(0xFFBA1A1A) else Color(0xFF006948))
                     }
                 }
             }
         }
+    }
+}
+
+@PreviewLightDark
+@Composable
+fun WizardFinancialsStepPreview() {
+    ResidTheme {
+        WizardFinancialsStep(
+            selectedResidenceUnit = PreviewResidenceUnits.unitB2,
+            draftDepositAmount = "0.0",
+            draftPaymentFrequency = "MONTHLY",
+            draftAdvanceMonths = "12",
+            draftAdvancePaymentAmount = "0.0",
+            draftPaymentMethod = "CASH",
+            onDepositAmountChanged = {},
+            onPaymentFrequencyChanged = {},
+            onAdvanceMonthsChanged = {},
+            onAdvancePaymentAmountChanged = {},
+            onPaymentMethodChanged = {}
+        )
     }
 }

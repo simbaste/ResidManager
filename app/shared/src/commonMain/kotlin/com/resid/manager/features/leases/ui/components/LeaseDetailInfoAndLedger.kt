@@ -15,18 +15,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import com.resid.manager.dto.AppCurrency
 import com.resid.manager.dto.LeaseCategory
 import com.resid.manager.dto.LeaseDto
 import com.resid.manager.dto.ResidenceMemberSummaryDto
 import com.resid.manager.dto.ResidenceUnitDto
+import com.resid.manager.helpers.PreviewLeasesData
+import com.resid.manager.helpers.PreviewResidenceMembersData
+import com.resid.manager.helpers.PreviewResidenceUnits
+import com.resid.manager.ui.theme.ResidTheme
 
 @Composable
 fun LeaseDetailInfoAndLedger(
+    modifier: Modifier = Modifier,
     lease: LeaseDto,
     matchedUnit: ResidenceUnitDto?,
     matchedTenant: ResidenceMemberSummaryDto?,
-    modifier: Modifier = Modifier
+    currencySymbol: String = AppCurrency.DEFAULT.symbol,
 ) {
     val matchedResidenceUnitName = matchedUnit?.name ?: "Logement ${lease.residenceUnitId.take(5)}"
 
@@ -60,11 +67,27 @@ fun LeaseDetailInfoAndLedger(
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-                    Text("Loyer de base : ${lease.monthlyRentAtSign} XOF / mois", style = MaterialTheme.typography.bodyLarge)
+                    Text("Loyer de base : ${lease.monthlyRentAtSign} $currencySymbol / mois", style = MaterialTheme.typography.bodyLarge)
                     if ((matchedUnit?.serviceCharges ?: 0.0) > 0.0) {
-                        Text("Charges fixes d'entretien : ${matchedUnit?.serviceCharges} XOF / mois", style = MaterialTheme.typography.bodyMedium)
+                        Text("Charges fixes d'entretien : ${matchedUnit?.serviceCharges} $currencySymbol / mois", style = MaterialTheme.typography.bodyMedium)
                     }
-                    Text("Caution requise : ${lease.depositAmount} XOF", style = MaterialTheme.typography.bodyLarge)
+                    Text("Caution requise : ${lease.depositAmount} $currencySymbol", style = MaterialTheme.typography.bodyLarge)
+
+                    if (lease.guarantor != null) {
+                        val g = lease.guarantor
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        Text("Garant : ${g.firstName} ${g.lastName}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("Téléphone garant : ${g.phone}", style = MaterialTheme.typography.bodyMedium)
+                        if (!g.relationship.isNullOrBlank()) {
+                            Text("Lien de parenté / relation : ${g.relationship}", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (!g.jobTitle.isNullOrBlank()) {
+                            Text("Emploi : ${g.jobTitle}" + if (!g.employer.isNullOrBlank()) " (${g.employer})" else "", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (g.monthlySalary != null && g.monthlySalary > 0.0) {
+                            Text("Revenu mensuel : ${g.monthlySalary} $currencySymbol", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                 }
             }
         }
@@ -109,7 +132,7 @@ fun LeaseDetailInfoAndLedger(
                                         )
                                     }
                                     Text(
-                                        text = "${pay.amount} XOF",
+                                        text = "${pay.amount} $currencySymbol",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = Color(0xFF006948)
                                     )
@@ -121,5 +144,17 @@ fun LeaseDetailInfoAndLedger(
                 }
             }
         }
+    }
+}
+
+@PreviewLightDark
+@Composable
+fun LeaseDetailInfoAndLedgerPreview() {
+    ResidTheme {
+        LeaseDetailInfoAndLedger(
+            lease = PreviewLeasesData.leasePendingPayment,
+            matchedUnit = PreviewResidenceUnits.unitB2,
+            matchedTenant = PreviewResidenceMembersData.tenantHerve
+        )
     }
 }

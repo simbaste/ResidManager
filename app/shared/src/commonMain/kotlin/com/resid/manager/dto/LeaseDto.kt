@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class LeaseStatusDto {
+    DRAFT,
     PENDING_PAYMENT,
     DOWN_PAYMENT_PAID,
     PARTIALLY_PAID,
@@ -36,17 +37,32 @@ enum class PaymentFrequencyDto {
 data class LeaseDto(
     val id: String,
     val residenceUnitId: String,
-    val tenantId: String,
-    val startDate: String, // ISO-8601 Date
-    val endDate: String,   // ISO-8601 Date
-    val depositAmount: Double,
-    val monthlyRentAtSign: Double,
+    val tenantId: String?,
+    val startDate: String?, // ISO-8601 Date
+    val endDate: String?,   // ISO-8601 Date
+    val depositAmount: Double?,
+    val monthlyRentAtSign: Double?,
     val status: LeaseStatusDto,
     val createdAt: String,
     val updatedAt: String,
-    val paymentFrequencyDto: PaymentFrequencyDto = PaymentFrequencyDto.MONTHLY,
-    val advanceMonths: Int = 1,
-    val payments: List<LeasePaymentDto> = emptyList()
+    val paymentFrequencyDto: PaymentFrequencyDto? = PaymentFrequencyDto.MONTHLY,
+    val advanceMonths: Int? = 1,
+    val payments: List<LeasePaymentDto> = emptyList(),
+    val guarantor: GuarantorDto? = null,
+    val tenant: UserDto? = null
+)
+
+@Serializable
+data class GuarantorDto(
+    val id: String? = null,
+    val tenantId: String? = null,
+    val lastName: String = "",
+    val firstName: String = "",
+    val phone: String = "",
+    val monthlySalary: Double? = null,
+    val relationship: String? = null,
+    val jobTitle: String? = null,
+    val employer: String? = null
 )
 
 @Serializable
@@ -69,7 +85,9 @@ data class LeaseCreateRequest(
     val endDate: String,   // ISO-8601 Date String
     val monthlyRentAtSign: Double, //
     val advanceMonths: Int? = null,
-    val advancePaymentAmount: Double? = null
+    val advancePaymentAmount: Double? = null,
+    val guarantorId: String? = null,
+    val guarantor: GuarantorDto? = null
 )
 
 @Serializable

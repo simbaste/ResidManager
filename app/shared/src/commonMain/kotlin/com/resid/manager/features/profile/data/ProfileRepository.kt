@@ -20,6 +20,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 
 interface ProfileRepository {
+    suspend fun fetchCurrentUserProfile(token: String): Result<UserDto>
     suspend fun updateProfile(token: String, request: UserUpdateRequest): Result<UserDto>
     suspend fun fetchCategories(token: String, residenceId: String): Result<List<TicketCategoryDto>>
     suspend fun addCategory(token: String, residenceId: String, key: String, label: String): Result<TicketCategoryDto>
@@ -28,6 +29,22 @@ interface ProfileRepository {
 }
 
 class ProfileRepositoryImpl : ProfileRepository {
+    override suspend fun fetchCurrentUserProfile(token: String): Result<UserDto> {
+        return try {
+            val response = ApiClient.httpClient.get("${ApiClient.BASE_URL}/api/users/me") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            if (response.status == HttpStatusCode.OK) {
+                Result.success(response.body())
+            } else {
+                val err = response.body<ErrorResponse>()
+                Result.failure(Exception(err.message))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun updateProfile(token: String, request: UserUpdateRequest): Result<UserDto> {
         return try {
             val response = ApiClient.httpClient.put("${ApiClient.BASE_URL}/api/users/me") {

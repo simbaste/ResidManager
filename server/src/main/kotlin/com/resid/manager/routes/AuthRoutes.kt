@@ -7,10 +7,12 @@ import com.resid.manager.data.User
 import com.resid.manager.data.Users
 import com.resid.manager.dto.AuthRequest
 import com.resid.manager.dto.AuthResponse
+import com.resid.manager.dto.AvatarUploadTicketRequest
 import com.resid.manager.dto.ErrorResponse
 import com.resid.manager.dto.RegisterRequest
 import com.resid.manager.dto.UserDto
 import com.resid.manager.service.executeRequest
+import com.resid.manager.storage.R2StorageService
 import com.resid.manager.validation.AuthValidator
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
@@ -18,13 +20,33 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
-import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
 
 fun Route.authRoutes() {
+    val storageService = R2StorageService()
+
+    val jsonParser = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
     route("/api/auth") {
+        post("/register/avatar-ticket") {
+            call.executeRequest(HttpStatusCode.OK) {
+                val request = try {
+                    call.receive<AvatarUploadTicketRequest>()
+                } catch (_: Exception) {
+                    val raw = call.receive<String>()
+                    jsonParser.decodeFromString<AvatarUploadTicketRequest>(raw)
+                }
+                storageService.generateAvatarUploadTicket(
+                    extension = request.extension,
+                    mimeType = request.mimeType
+                )
+            }
+        }
+
         post("/login") {
             call.executeRequest(HttpStatusCode.OK) {
                 val request = call.receive<AuthRequest>()
@@ -32,7 +54,7 @@ fun Route.authRoutes() {
                 // 1. Validate inputs
                 val validation = AuthValidator.validateLogin(request.email, request.passwordPlain)
                 if (validation.isFailure) {
-                    throw com.resid.manager.data.HttpError(
+                    throw HttpError(
                         HttpStatusCode.BadRequest,
                         validation.exceptionOrNull()?.message ?: "Données de connexion invalides."
                     )
@@ -41,9 +63,9 @@ fun Route.authRoutes() {
                 // 2. Fetch user from Database inside an Exposed transaction
                 val dbUser = transaction {
                     User.find { Users.email eq request.email }.firstOrNull()
-                } ?: throw com.resid.manager.data.HttpError(
+                } ?: throw HttpError(
                     HttpStatusCode.Unauthorized,
-                    "Identifiants incorrects (utilisateur introuvable)."
+                    "Identifiants incorrects"
                 )
 
                 // 3. Verify password using BCrypt
@@ -53,9 +75,9 @@ fun Route.authRoutes() {
                 )
 
                 if (!passwordVerification.verified) {
-                    throw com.resid.manager.data.HttpError(
+                    throw HttpError(
                         HttpStatusCode.Unauthorized,
-                        "Identifiants incorrects (mot de passe invalide)."
+                        "Identifiants incorrects"
                     )
                 }
 
@@ -76,6 +98,7 @@ fun Route.authRoutes() {
                     lastName = dbUser.lastName,
                     phone = dbUser.phone,
                     birthDate = dbUser.birthDate?.toString(),
+                    avatarUrl = dbUser.avatarUrl,
                     createdAt = dbUser.createdAt.toString(),
                     updatedAt = dbUser.createdAt.toString()
                 )
@@ -193,6 +216,7 @@ fun Route.authRoutes() {
                         lastName = request.lastName
                         birthDate = parsedBirthDate
                         phone = request.phone
+                        avatarUrl = request.avatarUrl
                         createdAt = LocalDateTime.now(Clock.systemUTC())
                         updatedAt = LocalDateTime.now(Clock.systemUTC())
                     }
@@ -215,6 +239,7 @@ fun Route.authRoutes() {
                     lastName = newUser.lastName,
                     phone = newUser.phone,
                     birthDate = newUser.birthDate?.toString(),
+                    avatarUrl = newUser.avatarUrl,
                     createdAt = newUser.createdAt.toString(),
                     updatedAt = newUser.createdAt.toString()
                 )

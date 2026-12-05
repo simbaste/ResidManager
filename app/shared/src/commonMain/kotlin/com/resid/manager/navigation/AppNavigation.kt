@@ -41,6 +41,15 @@ sealed interface AppNavKey : NavKey {
 
     @Serializable
     data object Profile : AppNavKey
+
+    @Serializable
+    data object CreateUnit : AppNavKey
+
+    @Serializable
+    data object CreateResidence : AppNavKey
+
+    @Serializable
+    data object JoinResidence : AppNavKey
 }
 
 /**

@@ -100,6 +100,11 @@ jobs:
             JWT_AUDIENCE=residmanager-api
             JWT_REALM=residmanager
             JWT_ISSUER=https://residmanager-api-1043005566320.europe-west1.run.app
+            R2_ACCESS_KEY=${{ secrets.R2_ACCESS_KEY }}
+            R2_SECRET_KEY=${{ secrets.R2_SECRET_KEY }}
+            R2_ENDPOINT=https://18ff4c5210a4c6b597413dd0672aec7f.r2.cloudflarestorage.com
+            R2_BUCKET_NAME=residmanager-media
+            R2_PUBLIC_DOMAIN=https://media.residmanager.com
 
   # Job 3: Deploy Web App (JS / Wasm) to Firebase Hosting
   deploy-web:
@@ -123,7 +128,9 @@ jobs:
           cache: 'gradle'
 
       - name: Build Web Production Distribution
-        run: ./gradlew :app:webApp:composeCompatibilityBrowserDistribution --no-configuration-cache --no-daemon
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+        run: ./gradlew :app:webApp:composeCompatibilityBrowserDistribution -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseParallelGC" --no-configuration-cache --no-daemon
 
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
@@ -134,4 +141,5 @@ jobs:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.GCP_SA_KEY }}
           projectId: gen-lang-client-0297820049
+          target: app
           channelId: live

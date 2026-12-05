@@ -10,9 +10,10 @@ import io.ktor.server.request.ContentTransformationException
 import io.ktor.server.response.respond
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import org.jetbrains.exposed.sql.Transaction
-import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
+import org.jetbrains.exposed.v1.core.Transaction
+import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -27,8 +28,10 @@ suspend fun <T> dbQuery(
     block: suspend Transaction.() -> T
 ): T = try {
     withTimeout(timeoutMs.milliseconds) {
-        newSuspendedTransaction(Dispatchers.IO) {
-            block()
+        withContext(Dispatchers.IO) {
+            suspendTransaction {
+                block()
+            }
         }
     }
 } catch (e: TimeoutCancellationException) {
@@ -58,9 +61,10 @@ suspend inline fun <T> ApplicationCall.executeRequest(
     } catch (e: HttpError) {
         respond(e.code, ErrorResponse(e.message))
     } catch (e: Exception) {
+        e.printStackTrace()
         respond(
             HttpStatusCode.InternalServerError,
-            ErrorResponse(e.message ?: "Une erreur interne est survenue.")
+            ErrorResponse(e.message ?: "Une erreur interne est survenue sur le serveur.")
         )
     }
 }

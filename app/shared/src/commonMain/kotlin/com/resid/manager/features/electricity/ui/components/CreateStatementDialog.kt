@@ -52,7 +52,7 @@ fun CreateStatementDialog(
     isLoadingPreviousIndex: Boolean,
     errorMessage: String?,
     defaultKWhPrice: Double = 150.0,
-    currencySymbol: String = "XOF",
+    currencySymbol: String = com.resid.manager.dto.AppCurrency.DEFAULT.symbol,
     onSelectUnitForPreviousIndex: (String) -> Unit,
     onDismiss: () -> Unit,
     onSubmit: (String, Double, Double, Double, String) -> Unit
@@ -209,6 +209,10 @@ fun CreateStatementDialog(
                     }
                     if (price == null || price <= 0.0) {
                         localError = "Veuillez saisir un tarif kWh valide."
+                        return@Button
+                    }
+                    if (formStatementDate.isBlank()) {
+                        localError = "Veuillez sélectionner la date du relevé."
                         return@Button
                     }
 
