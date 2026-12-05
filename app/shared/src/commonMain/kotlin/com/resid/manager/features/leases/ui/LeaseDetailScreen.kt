@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.resid.manager.dto.AppCurrency
 import com.resid.manager.dto.LeaseDto
 import com.resid.manager.dto.LeaseStatusDto
 import com.resid.manager.dto.ResidenceMemberSummaryDto
@@ -36,6 +37,9 @@ import com.resid.manager.features.leases.mvi.LeasesUiState
 import com.resid.manager.features.leases.ui.components.LeaseDetailAdminActions
 import com.resid.manager.features.leases.ui.components.LeaseDetailHeader
 import com.resid.manager.features.leases.ui.components.LeaseDetailInfoAndLedger
+import com.resid.manager.helpers.PreviewLeasesData
+import com.resid.manager.helpers.PreviewResidenceMembersData
+import com.resid.manager.helpers.PreviewResidenceUnits
 import com.resid.manager.ui.theme.ResidTheme
 
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -247,6 +251,30 @@ fun LeaseDetailScreenPreview() {
                 )
             ),
             key = LeasesNavKey.Detail("1")
+        )
+    }
+}
+
+@PreviewLightDark
+@Composable
+fun LeaseDetailMediumPreview() {
+    ResidTheme {
+        LeaseDetailMedium(
+            uiState = LeasesUiState(
+                leases = PreviewLeasesData.activeLeases,
+                units = PreviewResidenceUnits.availableUnits,
+                members = PreviewResidenceMembersData.allMembers,
+                currencySymbol = AppCurrency.DEFAULT.symbol,
+                selectedLeaseForDetail = PreviewLeasesData.activeLeases.first(),
+                errorMessage = null,
+                isDeleting = false
+            ),
+            lease = PreviewLeasesData.activeLeases.first(),
+            matchedUnit = PreviewResidenceUnits.availableUnits.first(),
+            matchedTenant = PreviewResidenceMembersData.allMembers.first(),
+            onRecordPayment = { _, _, _ -> },
+            onSignContract = { _, _ -> },
+            onTerminateClick = { }
         )
     }
 }

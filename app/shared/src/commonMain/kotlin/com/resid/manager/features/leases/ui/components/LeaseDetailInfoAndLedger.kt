@@ -113,11 +113,17 @@ fun LeaseDetailInfoAndLedger(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Column(
+                                    modifier = Modifier.weight(.5f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
                                     Text(pay.description, style = MaterialTheme.typography.bodyMedium)
                                     Text(pay.transactionDate, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Card(
                                         colors = CardDefaults.cardColors(
                                             containerColor = if (pay.category == LeaseCategory.DEPOSIT) Color(0xFFFEF3C7) else Color(0xFFE0E7FF)
@@ -152,7 +158,7 @@ fun LeaseDetailInfoAndLedger(
 fun LeaseDetailInfoAndLedgerPreview() {
     ResidTheme {
         LeaseDetailInfoAndLedger(
-            lease = PreviewLeasesData.leasePendingPayment,
+            lease = PreviewLeasesData.leaseSignedActiveA2,
             matchedUnit = PreviewResidenceUnits.unitB2,
             matchedTenant = PreviewResidenceMembersData.tenantHerve
         )
