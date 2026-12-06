@@ -129,7 +129,7 @@
                   "pm.test(\"Status code is 201 Created\", function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Auth response contains token and user\", function () {",
                   "    pm.expect(data).to.have.property(\"token\");",
                   "    pm.expect(data).to.have.property(\"user\");",
@@ -185,7 +185,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"User ID matches\", function () {",
                   "    pm.expect(data.id).to.eql(pm.collectionVariables.get(\"test_userId\"));",
                   "});"
@@ -228,7 +228,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"First name was updated\", function () {",
                   "    pm.expect(data.firstName).to.eql(\"UpdatedAdmin\");",
                   "});"
@@ -280,7 +280,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Login successful and token refreshed\", function () {",
                   "    pm.expect(data).to.have.property(\"token\");",
                   "    pm.collectionVariables.set(\"authToken\", data.token);",
@@ -334,7 +334,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"New access token received\", function () {",
                   "    pm.expect(data).to.have.property(\"token\");",
                   "    pm.collectionVariables.set(\"authToken\", data.token);",
@@ -388,7 +388,7 @@
                   "pm.test(\"Status code is 201 Created\", function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Second user created successfully\", function () {",
                   "    pm.expect(data.user).to.have.property(\"id\");",
                   "    pm.collectionVariables.set(\"test_invitedUserId\", data.user.id);",
@@ -448,7 +448,7 @@
                   "pm.test(\"Status code is 201 Created\", function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Residence created with ID\", function () {",
                   "    pm.expect(data).to.have.property(\"id\");",
                   "    pm.collectionVariables.set(\"test_residenceId\", data.id);",
@@ -500,7 +500,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Residence details retrieved\", function () {",
                   "    pm.expect(data.id).to.eql(pm.collectionVariables.get(\"test_residenceId\"));",
                   "});"
@@ -543,7 +543,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Search returns the created residence\", function () {",
                   "    pm.expect(Array.isArray(data)).to.be.true;",
                   "    pm.expect(data.some(r => r.id === pm.collectionVariables.get(\"test_residenceId\"))).to.be.true;",
@@ -593,7 +593,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Residence updated successfully\", function () {",
                   "    pm.expect(data.kWhPrice).to.eql(130.0);",
                   "});"
@@ -750,7 +750,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Invitation exists in list\", function () {",
                   "    pm.expect(Array.isArray(data)).to.be.true;",
                   "    pm.expect(data.some(i => i.email === pm.collectionVariables.get(\"test_invitedEmail\"))).to.be.true;",
@@ -855,6 +855,16 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{invitedUserToken}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "response": []
@@ -924,6 +934,16 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{invitedUserToken}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "response": []
@@ -939,7 +959,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Application list retrieved\", function () {",
                   "    pm.expect(Array.isArray(data)).to.be.true;",
                   "});"
@@ -1051,7 +1071,7 @@
                   "pm.test(\"Status code is 201 Created\", function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Unit created with ID\", function () {",
                   "    pm.expect(data).to.have.property(\"id\");",
                   "    pm.collectionVariables.set(\"test_unitId\", data.id);",
@@ -1109,7 +1129,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Unit exists in residence units list\", function () {",
                   "    pm.expect(Array.isArray(data)).to.be.true;",
                   "    pm.expect(data.some(u => u.id === pm.collectionVariables.get(\"test_unitId\"))).to.be.true;",
@@ -1158,7 +1178,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Search found unit A101\", function () {",
                   "    pm.expect(data.some(u => u.id === pm.collectionVariables.get(\"test_unitId\"))).to.be.true;",
                   "});"
@@ -1211,7 +1231,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Unit rent updated\", function () {",
                   "    pm.expect(data.nominalRent).to.eql(260000.0);",
                   "});"
@@ -1278,7 +1298,7 @@
                   "pm.test(\"Status code is 201 Created\", function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Lease created with ID\", function () {",
                   "    pm.expect(data).to.have.property(\"id\");",
                   "    pm.collectionVariables.set(\"test_leaseId\", data.id);",
@@ -1336,7 +1356,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Created lease exists in residence leases\", function () {",
                   "    pm.expect(Array.isArray(data)).to.be.true;",
                   "    pm.expect(data.some(l => l.id === pm.collectionVariables.get(\"test_leaseId\"))).to.be.true;",
@@ -1537,7 +1557,7 @@
                   "pm.test(\"Status code is 201 Created\", function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Inspection report created with ID\", function () {",
                   "    pm.expect(data).to.have.property(\"id\");",
                   "    pm.collectionVariables.set(\"test_inspectionId\", data.id);",
@@ -1589,7 +1609,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Report found for lease\", function () {",
                   "    pm.expect(Array.isArray(data)).to.be.true;",
                   "    pm.expect(data.some(i => i.id === pm.collectionVariables.get(\"test_inspectionId\"))).to.be.true;",
@@ -1638,7 +1658,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Report details match\", function () {",
                   "    pm.expect(data.id).to.eql(pm.collectionVariables.get(\"test_inspectionId\"));",
                   "});"
@@ -1735,7 +1755,7 @@
                   "pm.test(\"Status code is 201 Created\", function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Statement created with ID and amountDue\", function () {",
                   "    pm.expect(data).to.have.property(\"id\");",
                   "    pm.expect(data.amountDue).to.eql(6500.0);",
@@ -1788,7 +1808,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Statement found in list\", function () {",
                   "    pm.expect(Array.isArray(data)).to.be.true;",
                   "    pm.expect(data.some(s => s.id === pm.collectionVariables.get(\"test_statementId\"))).to.be.true;",
@@ -1837,7 +1857,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Previous index retrieved\", function () {",
                   "    pm.expect(data).to.have.property(\"previousIndex\");",
                   "});"
@@ -1941,7 +1961,7 @@
                   "pm.test(\"Status code is 201 Created\", function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Ticket category created with ID\", function () {",
                   "    pm.expect(data).to.have.property(\"id\");",
                   "    pm.collectionVariables.set(\"test_categoryId\", data.id);",
@@ -1978,7 +1998,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"key\": \"PLUMBING\",\n  \"label\": \"Plomberie & Fuites\"\n}",
+              "raw": "{\n  \"key\": \"CUSTOM_KEY_{{test_timestamp}}\",\n  \"label\": \"Custom Label {{test_timestamp}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1999,7 +2019,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Category exists in residence categories\", function () {",
                   "    pm.expect(Array.isArray(data)).to.be.true;",
                   "    pm.expect(data.some(c => c.id === pm.collectionVariables.get(\"test_categoryId\"))).to.be.true;",
@@ -2048,7 +2068,7 @@
                   "pm.test(\"Status code is 201 Created\", function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Ticket created with ID\", function () {",
                   "    pm.expect(data).to.have.property(\"id\");",
                   "    pm.collectionVariables.set(\"test_ticketId\", data.id);",
@@ -2100,7 +2120,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Ticket found in residence tickets\", function () {",
                   "    pm.expect(data.some(t => t.id === pm.collectionVariables.get(\"test_ticketId\"))).to.be.true;",
                   "});"
@@ -2242,7 +2262,7 @@
                   "pm.test(\"Status code is 201 Created\", function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Transaction created with ID\", function () {",
                   "    pm.expect(data).to.have.property(\"id\");",
                   "    pm.collectionVariables.set(\"test_transactionId\", data.id);",
@@ -2300,7 +2320,7 @@
                   "pm.test(\"Status code is 200 OK\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "var data = pm.response.json();",
                   "pm.test(\"Created transaction found in list\", function () {",
                   "    pm.expect(Array.isArray(data)).to.be.true;",
                   "    pm.expect(data.some(t => t.id === pm.collectionVariables.get(\"test_transactionId\"))).to.be.true;",

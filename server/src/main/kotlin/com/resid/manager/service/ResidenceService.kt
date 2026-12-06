@@ -428,7 +428,7 @@ object ResidenceService {
 
     suspend fun searchResidences(searchName: String): List<ResidenceSummaryItemDto> = dbQuery {
         val query = if (searchName.isNotBlank()) {
-            Residences.select(Residences.id, Residences.name, Residences.address, Residences.photoUrl, Residences.currencyId)
+            Residences.select(Residences.id, Residences.name, Residences.address, Residences.photoUrl, Residences.currencyId, Residences.kWhPrice)
                 .where { Residences.name.lowerCase() like "%${searchName.lowercase()}%" }
         } else {
             Residences.selectAll()
