@@ -80,11 +80,41 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
+            @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+            implementation(libs.compose.uiTest)
+        }
+        jvmTest.dependencies {
+            implementation(libs.kotlin.testJunit)
+            @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+            implementation(libs.compose.uiTestJunit4)
+            val osName = System.getProperty("os.name")
+            val targetOs = when {
+                osName == "Mac OS X" -> "macos"
+                osName.startsWith("Win") -> "windows"
+                osName.startsWith("Linux") -> "linux"
+                else -> error("Unsupported OS: $osName")
+            }
+            val osArch = System.getProperty("os.arch")
+            val targetArch = when (osArch) {
+                "x86_64", "amd64" -> "x64"
+                "aarch64", "arm64" -> "arm64"
+                else -> error("Unsupported arch: $osArch")
+            }
+            val skikoTarget = "$targetOs-$targetArch"
+            implementation("org.jetbrains.skiko:skiko-awt-runtime-$skikoTarget:0.8.22")
         }
         jsMain.dependencies {
             implementation(libs.wrappers.browser)
         }
     }
+}
+
+tasks.register<JavaExec>("runLiveDemo") {
+    group = "verification"
+    description = "Lance l'interface visuelle interactive de démonstration connectée au backend Ktor"
+    mainClass.set("com.resid.manager.visual.LiveDemoRunnerKt")
+    classpath = kotlin.jvm().compilations.getByName("test").runtimeDependencyFiles + 
+                kotlin.jvm().compilations.getByName("test").output.allOutputs
 }
 
 dependencies {

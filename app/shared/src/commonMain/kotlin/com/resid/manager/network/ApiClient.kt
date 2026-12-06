@@ -100,7 +100,7 @@ object ApiClient {
         }
     }
 
-    val BASE_URL = getBaseUrl()
+    val BASE_URL get() = getBaseUrl()
 
     /**
      * Parse résilient du corps d'erreur d'une HttpResponse :

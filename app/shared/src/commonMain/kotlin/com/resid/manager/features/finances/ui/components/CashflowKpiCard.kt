@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.resid.manager.dto.FinanceTransactionDto
+import com.resid.manager.dto.TransactionTypeDto
 
 @Composable
 fun CashflowKpiCard(
@@ -36,9 +37,9 @@ fun CashflowKpiCard(
     currencySymbol: String,
     modifier: Modifier = Modifier
 ) {
-    // Calcul des totaux basiques
-    val income = transactions.filter { it.amount > 0 }.sumOf { it.amount }
-    val expense = transactions.filter { it.amount < 0 }.sumOf { -it.amount }
+    // Calcul précis basé sur le type de transaction (INCOME vs EXPENSE)
+    val income = transactions.filter { it.type == TransactionTypeDto.INCOME }.sumOf { kotlin.math.abs(it.amount) }
+    val expense = transactions.filter { it.type == TransactionTypeDto.EXPENSE }.sumOf { kotlin.math.abs(it.amount) }
     val balance = income - expense
     val isPositive = balance >= 0
 
@@ -56,44 +57,45 @@ fun CashflowKpiCard(
         Column(
             modifier = Modifier.padding(20.dp)
         ) {
-            Text(
-                text = "CASHFLOW NET",
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
             Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${if (isPositive) "+" else "-"}${kotlin.math.abs(balance)} $currencySymbol",
-                    color = if (isPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Black
+                    text = "CASHFLOW NET",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
                 )
 
-                // Petit badge indicateur
+                // Badge indicateur positionné en haut à droite sans écrasement
                 Box(
                     modifier = Modifier
-                        .padding(start = 12.dp)
                         .background(
                             color = if (isPositive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
-                            shape = RoundedCornerShape(4.dp)
+                            shape = RoundedCornerShape(6.dp)
                         )
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = if (isPositive) "Bénéficiaire" else "Déficitaire",
                         color = if (isPositive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "${if (isPositive) "+" else "-"}${kotlin.math.abs(balance)} $currencySymbol",
+                color = if (isPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Black
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 

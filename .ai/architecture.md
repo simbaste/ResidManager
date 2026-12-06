@@ -219,3 +219,38 @@ La navigation dans `:app:shared` **DOIT** être implémentée à l'aide de **Jet
 4. **Coordination MVI et Navigation 3 :**
    - Les transitions de navigation déclenchées par l'utilisateur transitent par les `Intent` du MviViewModel ou sont émises via des `Effect` (ex. `FeatureEffect.NavigateTo(...)`).
    - Le Composable racine ou l'hôte de navigation écoute ces effets et manipule le `NavBackStack` (`backStack.add(key)`, `backStack.removeLastOrNull()`, `backStack.clear()`).
+
+---
+
+## 7. Stratégie de Tests & Assurance Qualité Globale
+
+Le projet implémente une stratégie de test multi-niveaux couvrant l'ensemble de la pile technique :
+
+1. **Niveau 1 : Tests d'API Backend E2E (`server/postman/`) :**
+   - Collection Postman/Newman autonome (`ResidManager.postman_collection.json`) couvrant 100% des endpoints (Auth, Résidences, Unités, Baux, Électricité, Tickets, Finances, Membres, Dashboard).
+   - Teardown automatique garanti, exécuté en CI/CD via GitHub Actions.
+   - Commande : `newman run server/postman/ResidManager.postman_collection.json --env-var url="http://localhost:8081"`.
+
+2. **Niveau 2 : Tests d'Intégration Frontend <-> Backend Réel (`app/shared/src/jvmTest/.../integration/`) :**
+   - Test `FrontendBackendLiveIntegrationTest.kt` validant que les vrais UseCases, Repositories et le client HTTP Ktor communiquent avec l'API réelle et la base PostgreSQL locale.
+   - Vérifie la persistance et la cohérence de 100% des entités avec Teardown ordonné.
+   - Commande : `./gradlew :app:shared:jvmTest --tests "com.resid.manager.integration.FrontendBackendLiveIntegrationTest"`.
+
+3. **Niveau 3 : Tests Sémantiques & Génération Visuelle (`app/shared/src/jvmTest`) :**
+   - Utilisation de `androidx.compose.ui.test` avec les bindings natifs Skiko AWT.
+   - Validation rapide des formulaires, champs de saisie, boutons et états d'erreur sans les contraintes de rendu canvas.
+   - Génération automatique de captures d'écran PNG haute fidélité (`VisualScreenshotsShowcaseTest.kt`) dans `app/shared/build/visual-screenshots/`.
+   - Commande : `./gradlew :app:shared:jvmTest`.
+
+4. **Niveau 4 : Démo Visuelle Interactive en Condition Réelle (`runLiveDemo`) :**
+   - Application exécutable native (`LiveDemoRunner.kt`) ouvrant l'application complète (`App.kt`) dans une fenêtre macOS avec son bandeau de commande synchronisé.
+   - Anime l'application d'écran en écran (création de compte, ouverture des modales de résidences/unités, saisie de relevé, tickets, finances) tout en permettant à l'utilisateur de tester manuellement.
+   - Commande : `./gradlew :app:shared:runLiveDemo`.
+
+5. **Niveau 5 : Tests E2E Navigateur Web (`app/webApp/e2e`) :**
+   - Playwright automatisé en mode Headless (Chromium & Mobile Chrome).
+   - Vérification du montage du `<canvas id="ComposeTarget">`, résilience responsive, et absence d'erreurs graphiques WebGL/Skiko ou exceptions console silencieuses.
+   - Exécution : `cd app/webApp/e2e && npx playwright test`.
+   - Intégré dans le workflow GitHub Actions (`deploy-develop.yml`).
+
+

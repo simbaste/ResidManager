@@ -90,7 +90,7 @@ class RegisterUseCaseTest {
             birthDate = null,
             phone = null,
             email = "jean@example.com",
-            passwordPlain = "password12345",
+            passwordPlain = "Password123!",
             avatarBytes = null,
             avatarMimeType = "image/jpeg",
             avatarExtension = "jpg"
@@ -115,7 +115,7 @@ class RegisterUseCaseTest {
             birthDate = "1867-11-07",
             phone = "123456789",
             email = "marie@example.com",
-            passwordPlain = "password12345",
+            passwordPlain = "Password123!",
             avatarBytes = fakeBytes,
             avatarMimeType = "image/jpeg",
             avatarExtension = "jpg"
@@ -140,7 +140,7 @@ class RegisterUseCaseTest {
             birthDate = null,
             phone = null,
             email = "albert@example.com",
-            passwordPlain = "password12345",
+            passwordPlain = "Password123!",
             avatarBytes = fakeBytes,
             avatarMimeType = "image/png",
             avatarExtension = "png"

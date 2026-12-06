@@ -217,3 +217,63 @@ jobs:
             Le rapport HTML détaillé est attaché à ce message et disponible dans les artefacts du run GitHub Actions.
           attachments: newman-reports/test-report.html
           priority: high
+
+  # Job 5: Run Playwright E2E Web Tests after Web deployment & Send email alert on failure
+  test-web:
+    needs: [deploy-web]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Playwright Dependencies
+        working-directory: app/webApp/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E Tests
+        id: run_playwright
+        working-directory: app/webApp/e2e
+        env:
+          BASE_URL: "https://gen-lang-client-0297820049.web.app"
+        run: npx playwright test
+
+      - name: Upload Playwright Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-report
+          path: app/webApp/e2e/playwright-report/
+          retention-days: 14
+
+      - name: Send Email Alert on Web Test Failure
+        if: failure() && steps.run_playwright.outcome == 'failure'
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.MAIL_SERVER || 'smtp.gmail.com' }}
+          server_port: ${{ secrets.MAIL_PORT || 465 }}
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "🚨 [ResidManager CI] Échec des tests Playwright Web sur develop (${{ github.sha }})"
+          to: ${{ secrets.MAIL_RECIPIENT || secrets.MAIL_USERNAME }}
+          from: "ResidManager CI <${{ secrets.MAIL_USERNAME }}>"
+          body: |
+            Bonjour,
+
+            Des erreurs ont été détectées lors de l'exécution automatique des tests E2E Web Playwright sur la branche develop.
+
+            Détails de l'exécution :
+            - Commit : ${{ github.sha }}
+            - Auteur : ${{ github.actor }}
+            - Message : ${{ github.event.head_commit.message }}
+            - URL testée : https://gen-lang-client-0297820049.web.app
+            - Lien du Workflow GitHub : ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Le rapport HTML détaillé et les captures d'écran sont disponibles dans les artefacts du run GitHub Actions.
+          priority: high
