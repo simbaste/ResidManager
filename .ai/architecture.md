@@ -148,33 +148,42 @@ app/shared/src/commonMain/kotlin/com/resid/manager/
 
 ## 4. Architecture Backend (`:server`)
 
-Le backend suit une architecture en 3 couches distinctes :
+Le backend suit une architecture en couches distinctes :
 
 ```text
 [ Ktor Routing ] (routes/*.kt)
        │
        ▼
- [ Service Layer ] (service/*Service.kt)
+ [ Service Layer ] (service/*Service.kt, storage/R2StorageService.kt)
        │
        ▼
-[ Exposed DAO / DSL ] (data/DatabaseSchema.kt, Tables)
+[ Exposed DAO / DSL & Flyway ] (data/DatabaseSchema.kt, resources/db/migration)
        │
        ▼
-  [ PostgreSQL ]
+  [ PostgreSQL & Cloudflare R2 ]
 ```
 
 1. **Routes (`routes/`)** :
-   - Validation de la session/JWT (`call.principal<UserPrincipal>()`).
+   - Validation de la session/JWT (`call.principal<UserPrincipal>()` ou `call.getRequesterUuid()`).
    - Parsing et validation syntaxique du body DTO.
    - Délégation immédiate au Service approprié.
    - Réponse HTTP avec status code explicite (200, 201, 400, 401, 403, 404, 500).
-2. **Services (`service/`)** :
+2. **Services Métier (`service/`)** :
    - Contient l'intégralité de la logique métier (calculs, transitions d'états, autorisations).
    - Encapsule les transactions de base de données (`dbQuery { ... }`).
    - Lève des exceptions typées `HttpError(HttpStatusCode, "message")` en cas d'erreur métier.
-3. **Données (`data/`)** :
+3. **Services d'Infrastructure & Stockage (`storage/`)** :
+   - Service `R2StorageService` encapsulant le client S3 (AWS SDK for Kotlin) connecté à Cloudflare R2.
+   - Génération de tickets d'upload sécurisés avec URLs pré-signées éphémères (validité 300s).
+   - Aucun flux binaire lourd ne transite directement par Ktor : le client web/mobile effectue un PUT direct vers R2, puis communique l'URL publique persistée.
+4. **Données & Migrations (`data/` & `resources/db/migration`)** :
    - Tables Exposed strictement typées.
+   - Migrations de base de données versionnées gérées par Flyway au démarrage du serveur.
    - Enums partagés ou synchronisés avec le domaine métier.
+5. **Assurance Qualité & Tests d'API E2E (`server/postman/`)** :
+   - Suite complète de tests Postman (`server/postman/ResidManager.postman_collection.json`) couvrant l'ensemble du cycle de vie des données.
+   - Exécution automatisée en local et en CI/CD avec Newman.
+   - Teardown automatique garantissant la purge des données de test.
 
 ---
 

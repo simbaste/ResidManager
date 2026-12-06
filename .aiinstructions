@@ -45,10 +45,13 @@ Pour toute tâche, vous **DEVEZ** consulter et respecter les documents spéciali
 3. **Backend Découplé (`:server`) :**
    - Les routes Ktor s'occupent uniquement du transport HTTP, de l'authentification et de la validation syntaxique.
    - Les services Ktor réalisent la logique métier et encapsulent les transactions Exposed via `dbQuery { ... }`.
-   - Zéro `SchemaUtils.drop` en production : toute modification de schéma doit être rétro-compatible ou accompagnée d'un script d'altération SQL explicite.
+   - Zéro `SchemaUtils.drop` en production : toute modification de schéma doit être rétro-compatible ou accompagnée d'un script de migration Flyway versionné sans perte de données.
+   - **Stockage d'Images & Médias (Cloudflare R2 via `R2StorageService`) :**
+     - Ne JAMAIS faire transiter de gros fichiers binaires ou uploads multipart à travers Ktor. Toujours utiliser le pattern des tickets d'upload pré-signés (`presignPutObject`, validité 300s) pour que le client envoie directement le fichier vers Cloudflare R2 avant de persister l'URL publique.
    - **Collection Postman E2E & Tests d'API (`server/postman/ResidManager.postman_collection.json`) :**
      - Toute modification, ajout ou suppression d'un endpoint Ktor (`/api/...`), d'un paramètre de requête ou d'un DTO de requête/réponse DOIT obligatoirement être répercutée dans la collection Postman du projet située dans `server/postman/ResidManager.postman_collection.json`.
      - Veiller à ce que la chaîne de tests séquentielle et le dossier `99 - Teardown & Clean Up` restent parfaitement fonctionnels afin de garantir la non-régression et le nettoyage systématique des données de test.
+     - Valider les modifications d'API avec Newman : `newman run server/postman/ResidManager.postman_collection.json --env-var url="http://localhost:8081"`.
 
 4. **Types & Précision Financière :**
    - Toutes les sommes financières doivent être manipulées sans risque d'erreurs d'arrondi à virgule flottante (devise pivot XOF / FCFA).

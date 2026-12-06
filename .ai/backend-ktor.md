@@ -71,28 +71,54 @@ fun Route.leaseRoutes(leaseService: LeaseService) {
 
 ---
 
-## 4. Schémas de Base de Données & Migrations (`data/DatabaseSchema.kt`)
+## 4. Schémas de Base de Données & Migrations Flyway
 
-1. **Exposed Tables & Typage strict :**
+1. **Exposed Tables & Typage strict (`data/DatabaseSchema.kt`) :**
    - Déclarer les colonnes avec leurs contraintes réelles (`varchar(length)`, `references`, `check`, `default`).
-   - Utiliser les types KotlinX Datetime pour les dates et horodatages.
-2. **RÈGLE CRITIQUE : ZÉRO PERTE DE DONNÉES EN PRODUCTION :**
+   - Utiliser les types Java/KotlinX Date/Time (`java.time.LocalDateTime`, `java.time.LocalDate`) pour les horodatages.
+2. **Migrations Versionnées avec Flyway (`server/src/main/resources/db/migration/`) :**
+   - Au démarrage de Ktor, la fonction `runFlywayMigrations(dbUrl, dbUser, dbPassword)` applique automatiquement les scripts SQL incrémentaux (`V...__description.sql`).
+   - `flyway.repair()` est invoqué automatiquement pour réparer les checksums en cas d'ajustements mineurs en environnement de développement.
+3. **RÈGLE CRITIQUE : ZÉRO PERTE DE DONNÉES EN PRODUCTION :**
    - **Interdiction absolue** d'utiliser `SchemaUtils.drop(...)` ou des recréations destructives de tables.
-   - Toute modification de schéma (ajout de colonne, changement de type, nouvelle table) doit être accompagnée d'une stratégie de migration explicite :
-     - Bloc d'exécution SQL d'altération (`exec("ALTER TABLE ...")` contrôlé).
-     - Ou script de migration versionné.
-   - Utiliser `SchemaUtils.createMissingTablesAndColumns(...)` avec précaution uniquement en environnement de développement local.
+   - Toute modification de schéma (ajout de colonne, changement de type, nouvelle table) doit faire l'objet d'un script de migration Flyway versionné sans perte de données.
 
 ---
 
-## 5. DTOs & Sérialisation
+## 5. Stockage Médias & Fichiers avec Cloudflare R2 (`storage/`)
+
+Pour les images (avatars, photos de résidences, photos de logements/units), le projet utilise **Cloudflare R2** via l'API compatible S3 (AWS SDK for Kotlin) :
+
+1. **Pattern Presigned Upload Tickets (Zéro transit binaire par Ktor) :**
+   - Le serveur Ktor ne reçoit jamais de fichiers volumineux en multipart.
+   - Le client mobile/web demande un ticket d'upload via l'API Ktor :
+     - Avatars : `POST /api/auth/register/avatar-ticket`
+     - Photos de résidence : `POST /api/residences/{id}/photo-ticket`
+     - Photos de logement : `POST /api/units/{unitId}/photo-ticket?residenceId=...`
+   - Le service `R2StorageService` génère une URL pré-signée S3 (`presignPutObject`) avec expiration à 300 secondes.
+   - Le serveur renvoie un `AvatarUploadTicketResponse` contenant :
+     - `uploadUrl` : URL pré-signée pour l'envoi direct HTTP PUT vers Cloudflare R2.
+     - `publicUrl` : URL publique finale de consultation du média via le domaine public R2 (`config.publicDomain`).
+2. **Validation stricte des types MIME :**
+   - Types autorisés : `image/jpeg` (`.jpg`, `.jpeg`), `image/png` (`.png`), `image/webp` (`.webp`).
+   - Toute tentative d'upload d'un type non autorisé est rejetée avec un `400 Bad Request`.
+3. **Configuration & Variables d'environnement :**
+   - `R2_ACCESS_KEY` : Clé d'accès API R2.
+   - `R2_SECRET_KEY` : Clé secrète R2.
+   - `R2_ENDPOINT` : Endpoint S3 Cloudflare (ex: `https://<account_id>.r2.cloudflarestorage.com`).
+   - `R2_BUCKET_NAME` : Nom du bucket (ex: `residmanager-media-test`).
+   - `R2_PUBLIC_DOMAIN` : Domaine public de diffusion CDN (ex: `https://test-media.residmanager.com`).
+
+---
+
+## 6. DTOs & Sérialisation
 
 - Tous les objets échangés avec les clients doivent être des DTOs annotés avec `@Serializable` (KotlinX Serialization).
 - Les entités Exposed (DAO / ResultRow) ne doivent **JAMAIS** être exposées directement aux clients HTTP. Toujours les mapper explicitement vers des DTOs partagés (`toDto()`).
 
 ---
 
-## 6. Tests E2E Automatisés & Collection Postman (`server/postman/`)
+## 7. Tests E2E Automatisés, Collection Postman & Newman (`server/postman/`)
 
 1. **Emplacement de référence :**
    - La suite de tests d'intégration E2E du serveur réside dans `server/postman/ResidManager.postman_collection.json`.
@@ -100,9 +126,26 @@ fun Route.leaseRoutes(leaseService: LeaseService) {
    - Dès qu'un endpoint ou un DTO backend évolue (ajout de champ, modification de route, changement de code de statut HTTP), la collection Postman **DOIT impérativement être mise à jour** pour refléter fidèlement le contrat de l'API.
 3. **Règle du Teardown systématique :**
    - Toutes les entités créées lors des scénarios de test doivent être supprimées dans le dossier `99 - Teardown & Clean Up` dans l'ordre inverse des contraintes de clés étrangères, laissant la base de données propre.
-4. **Validation locale avec Newman :**
-   - Tester l'API en local :
+4. **Commandes d'exécution Newman :**
+   - **Exécution en local (port 8081) :**
      ```bash
      newman run server/postman/ResidManager.postman_collection.json --env-var url="http://localhost:8081"
      ```
+   - **Exécution avec rapport HTML (`htmlextra`) :**
+     ```bash
+     newman run server/postman/ResidManager.postman_collection.json \
+       --env-var url="http://localhost:8081" \
+       --reporters cli,htmlextra \
+       --reporter-htmlextra-export test-report.html
+     ```
+   - **Exécution sur l'environnement de test (Cloud Run) :**
+     ```bash
+     newman run server/postman/ResidManager.postman_collection.json \
+       --env-var url="https://residmanager-api-test-1043005566320.europe-west1.run.app"
+     ```
+5. **Intégration CI/CD GitHub Actions (`deploy-develop.yml`) :**
+   - Le job `test-api` attend la disponibilité de l'API déployée via un healthcheck sur `/api/equipements`.
+   - Lance la suite Newman et archive le rapport HTML.
+   - Envoie immédiatement un email d'alerte en cas d'échec de test avec le rapport en pièce jointe.
+
 
