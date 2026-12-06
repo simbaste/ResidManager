@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "0e05d049-9fdb-4c6f-8845-8129b1d0eeed",
     "name": "ResidManager - E2E Test Suite",
-    "description": "Collection complète automatisée pour tester l'ensemble des APIs de ResidManager de bout en bout (Auth, Résidences, Membres, Logements, Baux, États des lieux, Électricité, Tickets, Transactions) avec suppression automatique garantie de toutes les données créées.",
+    "description": "Collection complète automatisée pour tester l'ensemble des APIs de ResidManager de bout en bout avec suppression automatique garantie de toutes les données créées.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -28,6 +28,16 @@
     },
     {
       "key": "refreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "invitedUserToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "applicantUserToken",
       "value": "",
       "type": "string"
     },
@@ -58,6 +68,16 @@
     },
     {
       "key": "test_invitedUserId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_applicantEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_applicantUserId",
       "value": "",
       "type": "string"
     },
@@ -114,10 +134,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const ts = Date.now();",
+                  "var ts = Date.now();",
                   "pm.collectionVariables.set(\"test_timestamp\", ts);",
                   "pm.collectionVariables.set(\"test_userEmail\", \"test_\" + ts + \"@residmanager.com\");",
-                  "pm.collectionVariables.set(\"test_invitedEmail\", \"invited_\" + ts + \"@residmanager.com\");"
+                  "pm.collectionVariables.set(\"test_invitedEmail\", \"invited_\" + ts + \"@residmanager.com\");",
+                  "pm.collectionVariables.set(\"test_applicantEmail\", \"applicant_\" + ts + \"@residmanager.com\");"
                 ]
               }
             },
@@ -378,7 +399,7 @@
           "response": []
         },
         {
-          "name": "0.6 Register Second User (Invited/Tenant)",
+          "name": "0.6 Register Second User (Invited Manager)",
           "event": [
             {
               "listen": "test",
@@ -421,7 +442,61 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"firstName\": \"Second\",\n  \"lastName\": \"User\",\n  \"email\": \"{{test_invitedEmail}}\",\n  \"passwordPlain\": \"Test1234!\",\n  \"phone\": \"+22501112233\"\n}",
+              "raw": "{\n  \"firstName\": \"Second\",\n  \"lastName\": \"Manager\",\n  \"email\": \"{{test_invitedEmail}}\",\n  \"passwordPlain\": \"Test1234!\",\n  \"phone\": \"+22501112233\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "0.7 Register Third User (Applicant Tenant)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "var data = pm.response.json();",
+                  "pm.test(\"Third user created successfully\", function () {",
+                  "    pm.expect(data.user).to.have.property(\"id\");",
+                  "    pm.collectionVariables.set(\"test_applicantUserId\", data.user.id);",
+                  "    pm.collectionVariables.set(\"applicantUserToken\", data.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/auth/register",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Third\",\n  \"lastName\": \"Applicant\",\n  \"email\": \"{{test_applicantEmail}}\",\n  \"passwordPlain\": \"Test1234!\",\n  \"phone\": \"+22501445566\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -753,7 +828,7 @@
                   "var data = pm.response.json();",
                   "pm.test(\"Invitation exists in list\", function () {",
                   "    pm.expect(Array.isArray(data)).to.be.true;",
-                  "    pm.expect(data.some(i => i.email === pm.collectionVariables.get(\"test_invitedEmail\"))).to.be.true;",
+                  "    pm.expect(data.some(i => i.userId === pm.collectionVariables.get(\"test_invitedUserId\"))).to.be.true;",
                   "});"
                 ]
               }
@@ -791,19 +866,6 @@
         {
           "name": "2.3 Process Invitation (Accept)",
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "// Authenticate with invited user token for processing own invitation",
-                  "const invitedToken = pm.collectionVariables.get(\"invitedUserToken\");",
-                  "if (invitedToken) {",
-                  "    pm.request.headers.upsert({key: \"Authorization\", value: \"Bearer \" + invitedToken});",
-                  "}"
-                ]
-              }
-            },
             {
               "listen": "test",
               "script": {
@@ -847,15 +909,6 @@
               ]
             },
             "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"ACCEPTED\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -865,6 +918,15 @@
                   "type": "string"
                 }
               ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACCEPTED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "response": []
@@ -872,18 +934,6 @@
         {
           "name": "2.4 Apply to Residence",
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const invitedToken = pm.collectionVariables.get(\"invitedUserToken\");",
-                  "if (invitedToken) {",
-                  "    pm.request.headers.upsert({key: \"Authorization\", value: \"Bearer \" + invitedToken});",
-                  "}"
-                ]
-              }
-            },
             {
               "listen": "test",
               "script": {
@@ -906,7 +956,7 @@
               }
             ],
             "url": {
-              "raw": "{{url}}/api/applications?residenceId={{test_residenceId}}&userId={{test_invitedUserId}}",
+              "raw": "{{url}}/api/applications?residenceId={{test_residenceId}}&userId={{test_applicantUserId}}",
               "host": [
                 "{{url}}"
               ],
@@ -921,29 +971,29 @@
                 },
                 {
                   "key": "userId",
-                  "value": "{{test_invitedUserId}}"
+                  "value": "{{test_applicantUserId}}"
                 }
               ]
             },
             "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"role\": \"TENANT\",\n  \"message\": \"Je souhaite louer un logement dans votre r\\u00e9sidence.\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
             "auth": {
               "type": "bearer",
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{invitedUserToken}}",
+                  "value": "{{applicantUserToken}}",
                   "type": "string"
                 }
               ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"TENANT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "response": []
@@ -1021,7 +1071,7 @@
               }
             ],
             "url": {
-              "raw": "{{url}}/api/applications/process?residenceId={{test_residenceId}}&userId={{test_invitedUserId}}",
+              "raw": "{{url}}/api/applications/process?residenceId={{test_residenceId}}&userId={{test_applicantUserId}}",
               "host": [
                 "{{url}}"
               ],
@@ -1037,14 +1087,14 @@
                 },
                 {
                   "key": "userId",
-                  "value": "{{test_invitedUserId}}"
+                  "value": "{{test_applicantUserId}}"
                 }
               ]
             },
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"APPROVED\"\n}",
+              "raw": "{\n  \"status\": \"APPROVED\",\n  \"role\": \"TENANT\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1335,7 +1385,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenantId\": \"{{test_invitedUserId}}\",\n  \"inlineTenant\": null,\n  \"residenceUnitId\": \"{{test_unitId}}\",\n  \"depositAmount\": 500000.0,\n  \"paymentFrequency\": \"MONTHLY\",\n  \"startDate\": \"2025-01-01\",\n  \"endDate\": \"2025-12-31\",\n  \"monthlyRentAtSign\": 260000.0,\n  \"advanceMonths\": 2,\n  \"advancePaymentAmount\": 520000.0\n}",
+              "raw": "{\n  \"tenantId\": \"{{test_applicantUserId}}\",\n  \"inlineTenant\": null,\n  \"residenceUnitId\": \"{{test_unitId}}\",\n  \"depositAmount\": 500000.0,\n  \"paymentFrequency\": \"MONTHLY\",\n  \"startDate\": \"2025-01-01\",\n  \"endDate\": \"2025-12-31\",\n  \"monthlyRentAtSign\": 260000.0,\n  \"advanceMonths\": 2,\n  \"advancePaymentAmount\": 520000.0\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1998,7 +2048,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"key\": \"CUSTOM_KEY_{{test_timestamp}}\",\n  \"label\": \"Custom Label {{test_timestamp}}\"\n}",
+              "raw": "{\n  \"key\": \"CUSTOM_CAT_{{test_timestamp}}\",\n  \"label\": \"Cat\\u00e9gorie Test {{test_timestamp}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2647,14 +2697,14 @@
           "response": []
         },
         {
-          "name": "99.6.1 Teardown: Set Lease to DRAFT / TERMINATED",
+          "name": "99.6.1 Teardown: Set Lease to TERMINATED",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Lease returned to DRAFT for deletion\", function () {",
+                  "pm.test(\"Lease terminated for deletion\", function () {",
                   "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
                   "});"
                 ]
@@ -2685,7 +2735,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"DRAFT\"\n}",
+              "raw": "{\n  \"status\": \"TERMINATED\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2873,18 +2923,6 @@
           "name": "99.10 Teardown: Delete Invited User Account",
           "event": [
             {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const invitedToken = pm.collectionVariables.get(\"invitedUserToken\");",
-                  "if (invitedToken) {",
-                  "    pm.request.headers.upsert({key: \"Authorization\", value: \"Bearer \" + invitedToken});",
-                  "}"
-                ]
-              }
-            },
-            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -2915,12 +2953,70 @@
                 "users"
               ]
             },
-            "description": ""
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{invitedUserToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           },
           "response": []
         },
         {
-          "name": "99.11 Teardown: Delete Main User Account & Clear Variables",
+          "name": "99.11 Teardown: Delete Applicant User Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Applicant user account deleted\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/users",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{applicantUserToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "99.12 Teardown: Delete Main User Account & Clear Variables",
           "event": [
             {
               "listen": "test",
@@ -2932,15 +3028,16 @@
                   "});",
                   "",
                   "// Purge temporary runtime variables",
-                  "const keysToClear = [",
-                  "    \"authToken\", \"refreshToken\", \"invitedUserToken\",",
+                  "var keysToClear = [",
+                  "    \"authToken\", \"refreshToken\", \"invitedUserToken\", \"applicantUserToken\",",
                   "    \"test_timestamp\", \"test_userEmail\", \"test_userId\",",
                   "    \"test_invitedEmail\", \"test_invitedUserId\",",
+                  "    \"test_applicantEmail\", \"test_applicantUserId\",",
                   "    \"test_residenceId\", \"test_unitId\", \"test_leaseId\",",
                   "    \"test_inspectionId\", \"test_statementId\", \"test_categoryId\",",
                   "    \"test_ticketId\", \"test_transactionId\"",
                   "];",
-                  "keysToClear.forEach(k => pm.collectionVariables.unset(k));",
+                  "keysToClear.forEach(function(k) { pm.collectionVariables.unset(k); });",
                   "console.log(\"Cleanup complete. All test entities and temporary variables purged.\");"
                 ]
               }

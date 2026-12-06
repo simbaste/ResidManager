@@ -131,6 +131,11 @@ object ApplicationService {
             it[updatedAt] = now
             it[status] = ApplicationStatus.PENDING
         }
+        mapOf(
+            "residenceId" to residenceUuid.toString(),
+            "userId" to targetUserUuid.toString(),
+            "status" to "PENDING"
+        )
     }
 
     suspend fun updateApplication(

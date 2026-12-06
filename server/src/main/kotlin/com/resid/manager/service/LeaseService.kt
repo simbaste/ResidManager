@@ -1081,15 +1081,15 @@ object LeaseService {
             )
         }
 
-        // Security check: Delete is only allowed for unsigned leases
-        if (dbLease.status == LeaseStatus.SIGNED_ACTIVE || dbLease.status == LeaseStatus.TERMINATED) {
+        // Security check: Active leases must be terminated first
+        if (dbLease.status == LeaseStatus.SIGNED_ACTIVE) {
             throw HttpError(
                 HttpStatusCode.Conflict,
-                "Impossible de supprimer un contrat de bail signé, actif ou clôturé."
+                "Impossible de supprimer un contrat de bail actif. Veuillez d'abord le résilier (TERMINATED)."
             )
         }
 
-        // Clean up any financial transactions recorded for this draft/pending lease
+        // Clean up any financial transactions recorded for this lease
         val transactions = FinancialTransaction.find {
             (FinancialTransactions.relatedEntityType eq EntityType.BAIL) and
             (FinancialTransactions.relatedEntityId eq leaseId)
