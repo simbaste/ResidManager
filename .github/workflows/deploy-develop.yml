@@ -141,3 +141,79 @@ jobs:
           projectId: gen-lang-client-0297820049
           target: test
           channelId: live
+
+  # Job 4: Run E2E API Tests via Newman after API deployment & Send email alert on failure
+  test-api:
+    needs: [deploy-api]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Newman and HTML Reporter
+        run: npm install -g newman newman-reporter-htmlextra
+
+      - name: Wait for API to be ready
+        run: |
+          API_URL="https://residmanager-api-test-1043005566320.europe-west1.run.app"
+          echo "Checking API availability at $API_URL/api/equipements..."
+          for i in {1..30}; do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$API_URL/api/equipements" || true)
+            if [ "$STATUS" -eq 200 ]; then
+              echo "API is up and responding (HTTP 200)!"
+              exit 0
+            fi
+            echo "Waiting for API to respond... (status: $STATUS, attempt $i/30)"
+            sleep 5
+          done
+          echo "API did not become ready in time"
+          exit 1
+
+      - name: Run Postman E2E Test Suite
+        id: run_newman
+        run: |
+          mkdir -p newman-reports
+          newman run server/postman/ResidManager.postman_collection.json \
+            --env-var url="https://residmanager-api-test-1043005566320.europe-west1.run.app" \
+            --reporters cli,htmlextra \
+            --reporter-htmlextra-export newman-reports/test-report.html
+
+      - name: Upload Test Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postman-test-report
+          path: newman-reports/test-report.html
+          retention-days: 14
+
+      - name: Send Email Alert on Failure
+        if: failure() && steps.run_newman.outcome == 'failure'
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.MAIL_SERVER || 'smtp.gmail.com' }}
+          server_port: ${{ secrets.MAIL_PORT || 465 }}
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "🚨 [ResidManager CI] Échec des tests d'API E2E sur develop (${{ github.sha }})"
+          to: ${{ secrets.MAIL_RECIPIENT || secrets.MAIL_USERNAME }}
+          from: "ResidManager CI <${{ secrets.MAIL_USERNAME }}>"
+          body: |
+            Bonjour,
+
+            Des erreurs ont été détectées lors de l'exécution automatique de la suite de tests Postman (Newman) sur la branche develop.
+
+            Détails de l'exécution :
+            - Commit : ${{ github.sha }}
+            - Auteur : ${{ github.actor }}
+            - Message : ${{ github.event.head_commit.message }}
+            - URL de l'API testée : https://residmanager-api-test-1043005566320.europe-west1.run.app
+            - Lien du Workflow GitHub : ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Le rapport HTML détaillé est attaché à ce message et disponible dans les artefacts du run GitHub Actions.
+          attachments: newman-reports/test-report.html
+          priority: high

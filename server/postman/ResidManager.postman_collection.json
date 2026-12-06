@@ -1,0 +1,2956 @@
+{
+  "info": {
+    "_postman_id": "0e05d049-9fdb-4c6f-8845-8129b1d0eeed",
+    "name": "ResidManager - E2E Test Suite",
+    "description": "Collection complète automatisée pour tester l'ensemble des APIs de ResidManager de bout en bout (Auth, Résidences, Membres, Logements, Baux, États des lieux, Électricité, Tickets, Transactions) avec suppression automatique garantie de toutes les données créées.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{authToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "url",
+      "value": "http://localhost:8081",
+      "type": "string"
+    },
+    {
+      "key": "authToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "refreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_timestamp",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_userEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_userPassword",
+      "value": "Test1234!",
+      "type": "string"
+    },
+    {
+      "key": "test_userId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_invitedEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_invitedUserId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_residenceId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_unitId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_leaseId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_inspectionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_statementId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_categoryId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_ticketId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_transactionId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Setup & Auth",
+      "item": [
+        {
+          "name": "0.1 Register Test User",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ts = Date.now();",
+                  "pm.collectionVariables.set(\"test_timestamp\", ts);",
+                  "pm.collectionVariables.set(\"test_userEmail\", \"test_\" + ts + \"@residmanager.com\");",
+                  "pm.collectionVariables.set(\"test_invitedEmail\", \"invited_\" + ts + \"@residmanager.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Auth response contains token and user\", function () {",
+                  "    pm.expect(data).to.have.property(\"token\");",
+                  "    pm.expect(data).to.have.property(\"user\");",
+                  "    pm.collectionVariables.set(\"authToken\", data.token);",
+                  "    pm.collectionVariables.set(\"refreshToken\", data.refreshToken);",
+                  "    pm.collectionVariables.set(\"test_userId\", data.user.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/auth/register",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Création du compte utilisateur principal de test avec email unique.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"TestAdmin\",\n  \"lastName\": \"Automated\",\n  \"email\": \"{{test_userEmail}}\",\n  \"passwordPlain\": \"{{test_userPassword}}\",\n  \"phone\": \"+22501020304\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "0.2 Get Profile /me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"User ID matches\", function () {",
+                  "    pm.expect(data.id).to.eql(pm.collectionVariables.get(\"test_userId\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/users/me",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "me"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "0.3 Update Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"First name was updated\", function () {",
+                  "    pm.expect(data.firstName).to.eql(\"UpdatedAdmin\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/users/me",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "me"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"UpdatedAdmin\",\n  \"lastName\": \"Automated\",\n  \"phone\": \"+22505060708\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "0.4 Login User",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Login successful and token refreshed\", function () {",
+                  "    pm.expect(data).to.have.property(\"token\");",
+                  "    pm.collectionVariables.set(\"authToken\", data.token);",
+                  "    pm.collectionVariables.set(\"refreshToken\", data.refreshToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/auth/login",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_userEmail}}\",\n  \"passwordPlain\": \"{{test_userPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "0.5 Refresh JWT Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"New access token received\", function () {",
+                  "    pm.expect(data).to.have.property(\"token\");",
+                  "    pm.collectionVariables.set(\"authToken\", data.token);",
+                  "    pm.collectionVariables.set(\"refreshToken\", data.refreshToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/auth/refresh",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "0.6 Register Second User (Invited/Tenant)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Second user created successfully\", function () {",
+                  "    pm.expect(data.user).to.have.property(\"id\");",
+                  "    pm.collectionVariables.set(\"test_invitedUserId\", data.user.id);",
+                  "    pm.collectionVariables.set(\"invitedUserToken\", data.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/auth/register",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Second\",\n  \"lastName\": \"User\",\n  \"email\": \"{{test_invitedEmail}}\",\n  \"passwordPlain\": \"Test1234!\",\n  \"phone\": \"+22501112233\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Initialisation du contexte de test, création des utilisateurs et validation de l'authentification JWT."
+    },
+    {
+      "name": "01 - Residences",
+      "item": [
+        {
+          "name": "1.1 Create Residence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Residence created with ID\", function () {",
+                  "    pm.expect(data).to.have.property(\"id\");",
+                  "    pm.collectionVariables.set(\"test_residenceId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/residences",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "residences"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Residence Test {{test_timestamp}}\",\n  \"address\": \"Abidjan, Cocody\",\n  \"currency\": \"XOF\",\n  \"kWhPrice\": 120.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "1.2 Get Residence by ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Residence details retrieved\", function () {",
+                  "    pm.expect(data.id).to.eql(pm.collectionVariables.get(\"test_residenceId\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/residences/{{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "residences",
+                "{{test_residenceId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "1.3 Search Residence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Search returns the created residence\", function () {",
+                  "    pm.expect(Array.isArray(data)).to.be.true;",
+                  "    pm.expect(data.some(r => r.id === pm.collectionVariables.get(\"test_residenceId\"))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/residences/search?name=Test {{test_timestamp}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "residences",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "name",
+                  "value": "Test {{test_timestamp}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "1.4 Update Residence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Residence updated successfully\", function () {",
+                  "    pm.expect(data.kWhPrice).to.eql(130.0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/residences/{{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "residences",
+                "{{test_residenceId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Residence Test Updated {{test_timestamp}}\",\n  \"address\": \"Abidjan, Plateau\",\n  \"currency\": \"XOF\",\n  \"kWhPrice\": 130.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "1.5 Get Residence Dashboard",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/residences/{{test_residenceId}}/dashboard?filter=MONTH",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "residences",
+                "{{test_residenceId}}",
+                "dashboard"
+              ],
+              "query": [
+                {
+                  "key": "filter",
+                  "value": "MONTH"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ],
+      "description": "Création, consultation, recherche, mise à jour et consultation analytique de la résidence."
+    },
+    {
+      "name": "02 - Invitations & Applications",
+      "item": [
+        {
+          "name": "2.1 Invite User to Residence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/invitations?residenceId={{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "invitations"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_invitedEmail}}\",\n  \"role\": \"MANAGER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "2.2 Get Residence Invitations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Invitation exists in list\", function () {",
+                  "    pm.expect(Array.isArray(data)).to.be.true;",
+                  "    pm.expect(data.some(i => i.email === pm.collectionVariables.get(\"test_invitedEmail\"))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/invitations?residenceId={{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "invitations"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "2.3 Process Invitation (Accept)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Authenticate with invited user token for processing own invitation",
+                  "const invitedToken = pm.collectionVariables.get(\"invitedUserToken\");",
+                  "if (invitedToken) {",
+                  "    pm.request.headers.upsert({key: \"Authorization\", value: \"Bearer \" + invitedToken});",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/invitations/process?residenceId={{test_residenceId}}&userId={{test_invitedUserId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "invitations",
+                "process"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "userId",
+                  "value": "{{test_invitedUserId}}"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACCEPTED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "2.4 Apply to Residence",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const invitedToken = pm.collectionVariables.get(\"invitedUserToken\");",
+                  "if (invitedToken) {",
+                  "    pm.request.headers.upsert({key: \"Authorization\", value: \"Bearer \" + invitedToken});",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/applications?residenceId={{test_residenceId}}&userId={{test_invitedUserId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "applications"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "userId",
+                  "value": "{{test_invitedUserId}}"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"TENANT\",\n  \"message\": \"Je souhaite louer un logement dans votre r\\u00e9sidence.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "2.5 Get Applications",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Application list retrieved\", function () {",
+                  "    pm.expect(Array.isArray(data)).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/applications?residenceId={{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "applications"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "2.6 Process Application (Approve)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/applications/process?residenceId={{test_residenceId}}&userId={{test_invitedUserId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "applications",
+                "process"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "userId",
+                  "value": "{{test_invitedUserId}}"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Gestion des invitations et des candidatures aux résidences."
+    },
+    {
+      "name": "03 - Units",
+      "item": [
+        {
+          "name": "3.1 Create Unit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Unit created with ID\", function () {",
+                  "    pm.expect(data).to.have.property(\"id\");",
+                  "    pm.collectionVariables.set(\"test_unitId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/units?residenceId={{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "units"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Appartement A101\",\n  \"floor\": \"1\",\n  \"type\": \"T3\",\n  \"nominalRent\": 250000.0,\n  \"serviceCharges\": 20000.0,\n  \"initialElectricityIndex\": 100.0,\n  \"equipmentIds\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.2 Get Units",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Unit exists in residence units list\", function () {",
+                  "    pm.expect(Array.isArray(data)).to.be.true;",
+                  "    pm.expect(data.some(u => u.id === pm.collectionVariables.get(\"test_unitId\"))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/units?residenceId={{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "units"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "3.3 Search Units",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Search found unit A101\", function () {",
+                  "    pm.expect(data.some(u => u.id === pm.collectionVariables.get(\"test_unitId\"))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/units/search?residenceId={{test_residenceId}}&q=A101",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "units",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "q",
+                  "value": "A101"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "3.4 Update Unit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Unit rent updated\", function () {",
+                  "    pm.expect(data.nominalRent).to.eql(260000.0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/units?residenceId={{test_residenceId}}&unitId={{test_unitId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "units"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "unitId",
+                  "value": "{{test_unitId}}"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Appartement A101 - R\\u00e9nov\\u00e9\",\n  \"floor\": \"1\",\n  \"type\": \"T3\",\n  \"nominalRent\": 260000.0,\n  \"serviceCharges\": 25000.0,\n  \"initialElectricityIndex\": 100.0,\n  \"equipmentIds\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Création, consultation, recherche et mise à jour des logements."
+    },
+    {
+      "name": "04 - Leases",
+      "item": [
+        {
+          "name": "4.1 Create Lease",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Lease created with ID\", function () {",
+                  "    pm.expect(data).to.have.property(\"id\");",
+                  "    pm.collectionVariables.set(\"test_leaseId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/leases?unitId={{test_unitId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "leases"
+              ],
+              "query": [
+                {
+                  "key": "unitId",
+                  "value": "{{test_unitId}}"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenantId\": \"{{test_invitedUserId}}\",\n  \"inlineTenant\": null,\n  \"residenceUnitId\": \"{{test_unitId}}\",\n  \"depositAmount\": 500000.0,\n  \"paymentFrequency\": \"MONTHLY\",\n  \"startDate\": \"2025-01-01\",\n  \"endDate\": \"2025-12-31\",\n  \"monthlyRentAtSign\": 260000.0,\n  \"advanceMonths\": 2,\n  \"advancePaymentAmount\": 520000.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "4.2 Get Leases",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Created lease exists in residence leases\", function () {",
+                  "    pm.expect(Array.isArray(data)).to.be.true;",
+                  "    pm.expect(data.some(l => l.id === pm.collectionVariables.get(\"test_leaseId\"))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/leases?residenceId={{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "leases"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "4.3 Update Lease",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_leaseId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "leases",
+                "{{test_leaseId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"monthlyRentAtSign\": 265000.0,\n  \"advanceMonths\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "4.4 Pay Lease",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_leaseId}}/payment",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "leases",
+                "{{test_leaseId}}",
+                "payment"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountPaid\": 265000.0,\n  \"category\": \"RENT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "4.5 Update Lease Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_leaseId}}/status",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "leases",
+                "{{test_leaseId}}",
+                "status"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SIGNED_ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Création de bail, consultation, mise à jour, paiement et activation de statut."
+    },
+    {
+      "name": "05 - Inspections",
+      "item": [
+        {
+          "name": "5.1 Create Inspection Report",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Inspection report created with ID\", function () {",
+                  "    pm.expect(data).to.have.property(\"id\");",
+                  "    pm.collectionVariables.set(\"test_inspectionId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/inspections",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "inspections"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leaseId\": \"{{test_leaseId}}\",\n  \"type\": \"MOVE_IN\",\n  \"inspectionDate\": \"2025-01-01\",\n  \"generalCondition\": \"GOOD\",\n  \"electricityMeterIndex\": 100.0,\n  \"waterMeterIndex\": 50.0,\n  \"keysCount\": 3,\n  \"comments\": \"\\u00c9tat des lieux d'entr\\u00e9e satisfaisant.\",\n  \"photoUrls\": [],\n  \"items\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "5.2 Get Inspection by Lease ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Report found for lease\", function () {",
+                  "    pm.expect(Array.isArray(data)).to.be.true;",
+                  "    pm.expect(data.some(i => i.id === pm.collectionVariables.get(\"test_inspectionId\"))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/inspections?leaseId={{test_leaseId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "inspections"
+              ],
+              "query": [
+                {
+                  "key": "leaseId",
+                  "value": "{{test_leaseId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "5.3 Get Inspection by ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Report details match\", function () {",
+                  "    pm.expect(data.id).to.eql(pm.collectionVariables.get(\"test_inspectionId\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/inspections/{{test_inspectionId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "inspections",
+                "{{test_inspectionId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "5.4 Update Inspection",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/inspections/{{test_inspectionId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "inspections",
+                "{{test_inspectionId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"generalCondition\": \"EXCELLENT\",\n  \"comments\": \"\\u00c9tat des lieux actualis\\u00e9: Peinture refaite \\u00e0 neuf.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Création d'états des lieux d'entrée/sortie, consultation et modifications."
+    },
+    {
+      "name": "06 - Electricities",
+      "item": [
+        {
+          "name": "6.1 Create Electricity Statement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Statement created with ID and amountDue\", function () {",
+                  "    pm.expect(data).to.have.property(\"id\");",
+                  "    pm.expect(data.amountDue).to.eql(6500.0);",
+                  "    pm.collectionVariables.set(\"test_statementId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/electricities",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "electricities"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unitId\": \"{{test_unitId}}\",\n  \"previousIndex\": 100.0,\n  \"newIndex\": 150.0,\n  \"kWhPriceApplied\": 130.0,\n  \"statementDate\": \"2025-01-31\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "6.2 Get Electricity Statements",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Statement found in list\", function () {",
+                  "    pm.expect(Array.isArray(data)).to.be.true;",
+                  "    pm.expect(data.some(s => s.id === pm.collectionVariables.get(\"test_statementId\"))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/electricities?residenceId={{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "electricities"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "6.3 Get Previous Index",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Previous index retrieved\", function () {",
+                  "    pm.expect(data).to.have.property(\"previousIndex\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/electricities/previous?unitId={{test_unitId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "electricities",
+                "previous"
+              ],
+              "query": [
+                {
+                  "key": "unitId",
+                  "value": "{{test_unitId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "6.4 Update Statement Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/electricities/{{test_statementId}}/status",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "electricities",
+                "{{test_statementId}}",
+                "status"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PAID\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Relevés de compteurs électriques, calculs des montants dus et paiements."
+    },
+    {
+      "name": "07 - Tickets",
+      "item": [
+        {
+          "name": "7.1 Create Ticket Category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Ticket category created with ID\", function () {",
+                  "    pm.expect(data).to.have.property(\"id\");",
+                  "    pm.collectionVariables.set(\"test_categoryId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/ticket-categories?residenceId={{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "ticket-categories"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"key\": \"PLUMBING\",\n  \"label\": \"Plomberie & Fuites\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "7.2 Get Ticket Categories",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Category exists in residence categories\", function () {",
+                  "    pm.expect(Array.isArray(data)).to.be.true;",
+                  "    pm.expect(data.some(c => c.id === pm.collectionVariables.get(\"test_categoryId\"))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/ticket-categories?residenceId={{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "ticket-categories"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "7.3 Create Ticket",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Ticket created with ID\", function () {",
+                  "    pm.expect(data).to.have.property(\"id\");",
+                  "    pm.collectionVariables.set(\"test_ticketId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/tickets",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "tickets"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unitId\": \"{{test_unitId}}\",\n  \"categoryId\": \"{{test_categoryId}}\",\n  \"title\": \"Fuite sous l'\\u00e9vier\",\n  \"description\": \"De l'eau goutte constamment sous l'\\u00e9vier de la cuisine.\",\n  \"urgency\": \"MEDIUM\",\n  \"photoUrls\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "7.4 Get Tickets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Ticket found in residence tickets\", function () {",
+                  "    pm.expect(data.some(t => t.id === pm.collectionVariables.get(\"test_ticketId\"))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/tickets?residenceId={{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "tickets"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "7.5 Get Ticket by ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/tickets/{{test_ticketId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "tickets",
+                "{{test_ticketId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "7.6 Update Ticket Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/tickets/{{test_ticketId}}/status",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "tickets",
+                "{{test_ticketId}}",
+                "status"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_PROGRESS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Gestion des catégories d'incidents, création de tickets et suivi de statut."
+    },
+    {
+      "name": "08 - Financial Transactions",
+      "item": [
+        {
+          "name": "8.1 Create Expense Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Transaction created with ID\", function () {",
+                  "    pm.expect(data).to.have.property(\"id\");",
+                  "    pm.collectionVariables.set(\"test_transactionId\", data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/financial-transactions?residenceId={{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "financial-transactions"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"MAINTENANCE\",\n  \"amount\": 15000.0,\n  \"description\": \"Achat de joint et tuyauterie pour plomberie\",\n  \"transactionDate\": \"2025-01-15\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "8.2 Get Financial Transactions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Created transaction found in list\", function () {",
+                  "    pm.expect(Array.isArray(data)).to.be.true;",
+                  "    pm.expect(data.some(t => t.id === pm.collectionVariables.get(\"test_transactionId\"))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/financial-transactions?residenceId={{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "financial-transactions"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "8.3 Get Transaction by ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/financial-transactions/{{test_transactionId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "financial-transactions",
+                "{{test_transactionId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "8.4 Update Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/financial-transactions/{{test_transactionId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "financial-transactions",
+                "{{test_transactionId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 16000.0,\n  \"description\": \"Achat de joint et tuyauterie (r\\u00e9vis\\u00e9)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Enregistrement des dépenses, consultation et mise à jour des transactions financières."
+    },
+    {
+      "name": "99 - Teardown & Clean Up",
+      "item": [
+        {
+          "name": "99.1 Teardown: Delete Financial Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Financial transaction deleted\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/financial-transactions/{{test_transactionId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "financial-transactions",
+                "{{test_transactionId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "99.2 Teardown: Delete Ticket",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Ticket deleted\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/tickets/{{test_ticketId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "tickets",
+                "{{test_ticketId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "99.3 Teardown: Delete Ticket Category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Ticket category deleted\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/ticket-categories/{{test_categoryId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "ticket-categories",
+                "{{test_categoryId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "99.4 Teardown: Delete Electricity Statement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Electricity statement deleted\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/electricities/{{test_statementId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "electricities",
+                "{{test_statementId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "99.5 Teardown: Delete Inspection Report",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Inspection report deleted\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/inspections/{{test_inspectionId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "inspections",
+                "{{test_inspectionId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "99.6.1 Teardown: Set Lease to DRAFT / TERMINATED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Lease returned to DRAFT for deletion\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_leaseId}}/status",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "leases",
+                "{{test_leaseId}}",
+                "status"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DRAFT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "99.6.2 Teardown: Delete Lease",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Lease deleted\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_leaseId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "leases",
+                "{{test_leaseId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "99.7 Teardown: Delete Unit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Unit deleted\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/units?residenceId={{test_residenceId}}&unitId={{test_unitId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "units"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "unitId",
+                  "value": "{{test_unitId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "99.8 Teardown: Delete Invitation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Invitation deleted\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/invitations?residenceId={{test_residenceId}}&userId={{test_invitedUserId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "invitations"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "userId",
+                  "value": "{{test_invitedUserId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "99.9 Teardown: Delete Residence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Residence deleted\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/residences/{{test_residenceId}}",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "residences",
+                "{{test_residenceId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "99.10 Teardown: Delete Invited User Account",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const invitedToken = pm.collectionVariables.get(\"invitedUserToken\");",
+                  "if (invitedToken) {",
+                  "    pm.request.headers.upsert({key: \"Authorization\", value: \"Bearer \" + invitedToken});",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Invited user account deleted\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/users",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "99.11 Teardown: Delete Main User Account & Clear Variables",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Main test user deleted successfully\", function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});",
+                  "",
+                  "// Purge temporary runtime variables",
+                  "const keysToClear = [",
+                  "    \"authToken\", \"refreshToken\", \"invitedUserToken\",",
+                  "    \"test_timestamp\", \"test_userEmail\", \"test_userId\",",
+                  "    \"test_invitedEmail\", \"test_invitedUserId\",",
+                  "    \"test_residenceId\", \"test_unitId\", \"test_leaseId\",",
+                  "    \"test_inspectionId\", \"test_statementId\", \"test_categoryId\",",
+                  "    \"test_ticketId\", \"test_transactionId\"",
+                  "];",
+                  "keysToClear.forEach(k => pm.collectionVariables.unset(k));",
+                  "console.log(\"Cleanup complete. All test entities and temporary variables purged.\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/api/users",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ],
+      "description": "Suppression systématique de toutes les données créées pendant le test dans l'ordre inverse des contraintes de clés étrangères, laissant la base de données propre."
+    }
+  ]
+}

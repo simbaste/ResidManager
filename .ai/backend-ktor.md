@@ -89,3 +89,20 @@ fun Route.leaseRoutes(leaseService: LeaseService) {
 
 - Tous les objets échangés avec les clients doivent être des DTOs annotés avec `@Serializable` (KotlinX Serialization).
 - Les entités Exposed (DAO / ResultRow) ne doivent **JAMAIS** être exposées directement aux clients HTTP. Toujours les mapper explicitement vers des DTOs partagés (`toDto()`).
+
+---
+
+## 6. Tests E2E Automatisés & Collection Postman (`server/postman/`)
+
+1. **Emplacement de référence :**
+   - La suite de tests d'intégration E2E du serveur réside dans `server/postman/ResidManager.postman_collection.json`.
+2. **Maintenance continue obligatoire :**
+   - Dès qu'un endpoint ou un DTO backend évolue (ajout de champ, modification de route, changement de code de statut HTTP), la collection Postman **DOIT impérativement être mise à jour** pour refléter fidèlement le contrat de l'API.
+3. **Règle du Teardown systématique :**
+   - Toutes les entités créées lors des scénarios de test doivent être supprimées dans le dossier `99 - Teardown & Clean Up` dans l'ordre inverse des contraintes de clés étrangères, laissant la base de données propre.
+4. **Validation locale avec Newman :**
+   - Tester l'API en local :
+     ```bash
+     newman run server/postman/ResidManager.postman_collection.json --env-var url="http://localhost:8081"
+     ```
+
