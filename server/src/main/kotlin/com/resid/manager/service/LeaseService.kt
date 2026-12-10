@@ -167,6 +167,8 @@ object LeaseService {
                         it[this.residenceId] = residenceId
                         it[role] = Role.TENANT
                         it[status] = InvitationStatus.ACCEPTED
+                        it[createdAt] = now
+                        it[updatedAt] = now
                     }
                 }
                 dbLease.tenant = dbTenant
@@ -327,19 +329,41 @@ object LeaseService {
         dbLease.residenceUnit.status = UnitStatus.OCCUPIED
         dbLease.residenceUnit.flush()
 
-        // Optionally, record initial payment transaction if > 0
-        if ((dbLease.advancePaymentAmount ?: 0.0) > 0.0) {
-            FinancialTransaction.new {
-                this.residence = dbLease.residenceUnit.residence
-                this.type = TransactionType.INCOME
-                this.category = TransactionCategory.LEASE_PAYMENT
-                this.amount = dbLease.advancePaymentAmount ?: 0.0
-                this.description = "Paiement initial (caution + loyer d'avance) pour le bail ${dbLease.id.value}"
-                this.relatedEntityType = EntityType.BAIL
-                this.relatedEntityId = leaseId
-                this.transactionDate = now.toLocalDate()
-                this.createdAt = now
-                this.updatedAt = now
+        // Ventiler l'acompte initial en transactions financières (DEPOSIT d'abord, puis RENT)
+        val initialPayment = dbLease.advancePaymentAmount ?: 0.0
+        if (initialPayment > 0.0) {
+            val depositReq = dbLease.depositAmount ?: 0.0
+            val paidCaution = minOf(initialPayment, depositReq)
+            val paidRent = maxOf(0.0, initialPayment - depositReq)
+
+            if (paidCaution > 0.0) {
+                FinancialTransaction.new {
+                    this.residence = dbLease.residenceUnit.residence
+                    this.type = TransactionType.INCOME
+                    this.category = TransactionCategory.DEPOSIT
+                    this.amount = paidCaution
+                    this.description = "Acompte caution à la signature pour le logement ${dbLease.residenceUnit.name}"
+                    this.relatedEntityType = EntityType.BAIL
+                    this.relatedEntityId = leaseId
+                    this.transactionDate = now.toLocalDate()
+                    this.createdAt = now
+                    this.updatedAt = now
+                }
+            }
+
+            if (paidRent > 0.0) {
+                FinancialTransaction.new {
+                    this.residence = dbLease.residenceUnit.residence
+                    this.type = TransactionType.INCOME
+                    this.category = TransactionCategory.RENT
+                    this.amount = paidRent
+                    this.description = "Acompte loyer d'avance à la signature pour le logement ${dbLease.residenceUnit.name}"
+                    this.relatedEntityType = EntityType.BAIL
+                    this.relatedEntityId = leaseId
+                    this.transactionDate = now.toLocalDate()
+                    this.createdAt = now
+                    this.updatedAt = now
+                }
             }
         }
         

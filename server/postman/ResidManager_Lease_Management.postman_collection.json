@@ -1,0 +1,1516 @@
+{
+  "info": {
+    "_postman_id": "7f8b9e12-3456-4abc-9def-0123456789ab",
+    "name": "ResidManager - Gestion des Contrats de Bail (QA Suite)",
+    "description": "Collection Postman v2.1.0 complète et automatisée dédiée aux tests d'intégration et de recette QA du module des Contrats de Bail (Leases) pour l'API ResidManager.\n\nScénarios couverts :\n1. Authentification Manager & Initialisation de la résidence de test.\n2. Scénario 1 : Paiement Total direct (Mensuel) -> Reliquat = 0 et Déblocage immédiat de la signature (PENDING_SIGNATURE -> SIGNED_ACTIVE).\n3. Scénario 2 : Paiement Partiel direct & Règlements échelonnés (Annuel / Loyer d'avance) -> Signature indisponible (DOWN_PAYMENT_PAID), vérification des reliquats partiels, solde caution et loyer jusqu'à déblocage et signature finale.\n4. Scénario 3 : Flux Assistant / Wizard Draft avec acompte partiel supérieur au loyer (Reproduction exacte du cas UI : Caution 1200 + Loyer 1240 = 2440, Acompte 2000 -> Reliquat attendu = 440) -> Test de détection du bug de ventilation et de reliquat.\n5. Scénario 4 : Gestion des cas limites et négatifs (Surpaiement refusé, transition d'état illégale, montant négatif).\n6. Teardown : Résiliation et suppression propre des baux, logements et de la résidence de test.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{authToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "url",
+      "value": "http://localhost:8081",
+      "type": "string"
+    },
+    {
+      "key": "authToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_timestamp",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_managerEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_managerPassword",
+      "value": "QA_Test1234!",
+      "type": "string"
+    },
+    {
+      "key": "test_residenceId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_unit1Id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_lease1Id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_unit2Id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_lease2Id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_unit3Id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_lease3Id",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Auth & Infrastructure Init",
+      "item": [
+        {
+          "name": "0.1 Register Manager Account",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "var ts = Date.now();",
+                  "pm.collectionVariables.set('test_timestamp', ts);",
+                  "pm.collectionVariables.set('test_managerEmail', 'qa_manager_' + ts + '@residmanager.com');"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201 Created or 200 OK', function () {",
+                  "    pm.expect([200, 201]).to.include(pm.response.code);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "pm.test('JWT token received on register', function () {",
+                  "    pm.expect(data).to.have.property('token');",
+                  "    pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "    pm.collectionVariables.set('authToken', data.token);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_managerEmail}}\",\n  \"passwordPlain\": \"{{test_managerPassword}}\",\n  \"firstName\": \"QA\",\n  \"lastName\": \"Lead Manager\",\n  \"phone\": \"+2250102030405\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/auth/register",
+              "host": ["{{url}}"],
+              "path": ["api", "auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "0.2 Create Test Residence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "pm.test('Residence created successfully with valid UUID', function () {",
+                  "    pm.expect(data).to.have.property('id');",
+                  "    pm.expect(data.id).to.be.a('string').and.not.empty;",
+                  "    pm.collectionVariables.set('test_residenceId', data.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Résidence QA Baux Automation {{test_timestamp}}\",\n  \"address\": \"Avenue des Tests Automatisés, Abidjan\",\n  \"currency\": \"EUR\",\n  \"kWhPrice\": 0.25\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/residences",
+              "host": ["{{url}}"],
+              "path": ["api", "residences"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - Scénario 1 : Paiement Total (Mensuel)",
+      "description": "Validation du flux direct où un preneur règle la totalité des sommes exigibles (Caution + 1er mois de loyer avec charges) dès la création du bail.\nVérification mathématique du reliquat strictly = 0 et déblocage immédiat de la signature.",
+      "item": [
+        {
+          "name": "1.1 Create Unit (Config 1 - Studio Mensuel)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "pm.test('Unit 1 created with financial attributes', function () {",
+                  "    pm.expect(data).to.have.property('id');",
+                  "    pm.expect(data.nominalRent).to.equal(150000.0);",
+                  "    pm.expect(data.serviceCharges).to.equal(20000.0);",
+                  "    pm.collectionVariables.set('test_unit1Id', data.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Studio A101 - QA {{test_timestamp}}\",\n  \"floor\": \"1er Étage\",\n  \"type\": \"STUDIO\",\n  \"nominalRent\": 150000.0,\n  \"serviceCharges\": 20000.0,\n  \"initialElectricityIndex\": 120.0,\n  \"equipmentIds\": []\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/units?residenceId={{test_residenceId}}",
+              "host": ["{{url}}"],
+              "path": ["api", "units"],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "1.2 Create Lease - Full Advance Payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "pm.test('Lease 1 created with ID', function () {",
+                  "    pm.expect(data).to.have.property('id');",
+                  "    pm.collectionVariables.set('test_lease1Id', data.id);",
+                  "});",
+                  "",
+                  "pm.test('Règle Métier : Statut initial immédiat PENDING_SIGNATURE si paiement total', function () {",
+                  "    pm.expect(data.status).to.equal('PENDING_SIGNATURE');",
+                  "});",
+                  "",
+                  "pm.test('Deux transactions financières générées (DEPOSIT et RENT)', function () {",
+                  "    pm.expect(data.payments).to.be.an('array').with.lengthOf(2);",
+                  "    var cautionTx = data.payments.find(function(p) { return p.category === 'DEPOSIT'; });",
+                  "    var rentTx = data.payments.find(function(p) { return p.category === 'RENT'; });",
+                  "    pm.expect(cautionTx).to.exist;",
+                  "    pm.expect(cautionTx.amount).to.equal(170000.0);",
+                  "    pm.expect(rentTx).to.exist;",
+                  "    pm.expect(rentTx.amount).to.equal(170000.0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"residenceUnitId\": \"{{test_unit1Id}}\",\n  \"tenantId\": null,\n  \"inlineTenant\": {\n    \"firstName\": \"Amadou\",\n    \"lastName\": \"Diallo\",\n    \"email\": \"amadou.diallo.qa.{{test_timestamp}}@test.com\",\n    \"phone\": \"+2250708091011\"\n  },\n  \"depositAmount\": 170000.0,\n  \"paymentFrequency\": \"MONTHLY\",\n  \"advanceMonths\": 1,\n  \"advancePaymentAmount\": 340000.0,\n  \"startDate\": \"2026-04-01\",\n  \"endDate\": \"2027-03-31\",\n  \"monthlyRentAtSign\": 150000.0\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases?unitId={{test_unit1Id}}",
+              "host": ["{{url}}"],
+              "path": ["api", "leases"],
+              "query": [
+                {
+                  "key": "unitId",
+                  "value": "{{test_unit1Id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "1.3 Verify Lease Details (Reliquat = 0 & Signature débloquée)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "var leases = pm.response.json();",
+                  "var targetLeaseId = pm.collectionVariables.get('test_lease1Id');",
+                  "var lease = leases.find(function(l) { return l.id === targetLeaseId; });",
+                  "",
+                  "pm.test('Lease exists in residence leases list', function () {",
+                  "    pm.expect(lease).to.exist;",
+                  "});",
+                  "",
+                  "var depositAmount = lease.depositAmount || 0.0;",
+                  "var advanceMonths = lease.advanceMonths || 1;",
+                  "var nominalRent = lease.monthlyRentAtSign || 0.0;",
+                  "var serviceCharges = 20000.0;",
+                  "var monthlyTotal = nominalRent + serviceCharges;",
+                  "var totalRequiredRent = advanceMonths * monthlyTotal;",
+                  "",
+                  "var totalPaidCaution = (lease.payments || [])",
+                  "    .filter(function(p) { return p.category === 'DEPOSIT'; })",
+                  "    .reduce(function(sum, p) { return sum + p.amount; }, 0.0);",
+                  "",
+                  "var totalPaidRent = (lease.payments || [])",
+                  "    .filter(function(p) { return p.category === 'RENT'; })",
+                  "    .reduce(function(sum, p) { return sum + p.amount; }, 0.0);",
+                  "",
+                  "var remainingCaution = Math.max(0.0, depositAmount - totalPaidCaution);",
+                  "var remainingRent = Math.max(0.0, totalRequiredRent - totalPaidRent);",
+                  "var totalRemaining = remainingCaution + remainingRent;",
+                  "",
+                  "pm.test('Calcul Reliquat Caution : Strictement égal à 0', function () {",
+                  "    pm.expect(remainingCaution).to.equal(0.0);",
+                  "});",
+                  "",
+                  "pm.test('Calcul Reliquat Loyer d\\u0027avance : Strictement égal à 0', function () {",
+                  "    pm.expect(remainingRent).to.equal(0.0);",
+                  "});",
+                  "",
+                  "pm.test('Calcul Reliquat Global : Strictement égal à 0 (Solde nul)', function () {",
+                  "    pm.expect(totalRemaining).to.equal(0.0);",
+                  "});",
+                  "",
+                  "pm.test('Règle Métier : Signature disponible (Statut PENDING_SIGNATURE)', function () {",
+                  "    pm.expect(lease.status).to.equal('PENDING_SIGNATURE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/api/leases?residenceId={{test_residenceId}}&leaseId={{test_lease1Id}}",
+              "host": ["{{url}}"],
+              "path": ["api", "leases"],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "leaseId",
+                  "value": "{{test_lease1Id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "1.4 Activate Lease (Signature)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "pm.test('Lease is now SIGNED_ACTIVE', function () {",
+                  "    pm.expect(data.status).to.equal('SIGNED_ACTIVE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SIGNED_ACTIVE\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease1Id}}/status",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease1Id}}", "status"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Scénario 2 : Paiement Partiel & Règlements Échelonnés (Annuel)",
+      "description": "Validation du flux avec loyer annuel d'avance (12 mois) et versement initial partiel.\nVérification mathématique du reliquat restant dû, blocage de la signature (DOWN_PAYMENT_PAID), versements complémentaires échelonnés, puis recalcul automatique jusqu'au reliquat = 0 et déblocage final de la signature.",
+      "item": [
+        {
+          "name": "2.1 Create Unit (Config 2 - Appartement Annuel)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "pm.test('Unit 2 created with financial attributes', function () {",
+                  "    pm.expect(data).to.have.property('id');",
+                  "    pm.expect(data.nominalRent).to.equal(200000.0);",
+                  "    pm.expect(data.serviceCharges).to.equal(50000.0);",
+                  "    pm.collectionVariables.set('test_unit2Id', data.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Appartement B204 - QA {{test_timestamp}}\",\n  \"floor\": \"2ème Étage\",\n  \"type\": \"T3\",\n  \"nominalRent\": 200000.0,\n  \"serviceCharges\": 50000.0,\n  \"initialElectricityIndex\": 500.0,\n  \"equipmentIds\": []\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/units?residenceId={{test_residenceId}}",
+              "host": ["{{url}}"],
+              "path": ["api", "units"],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "2.2 Create Lease - Partial Payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "pm.test('Lease 2 created with ID', function () {",
+                  "    pm.expect(data).to.have.property('id');",
+                  "    pm.collectionVariables.set('test_lease2Id', data.id);",
+                  "});",
+                  "",
+                  "pm.test('Règle Métier : Statut initial DOWN_PAYMENT_PAID pour paiement partiel', function () {",
+                  "    pm.expect(data.status).to.equal('DOWN_PAYMENT_PAID');",
+                  "});",
+                  "",
+                  "pm.test('Seule la caution de 500 000 est enregistrée initialement', function () {",
+                  "    pm.expect(data.payments).to.be.an('array').with.lengthOf(1);",
+                  "    var cautionTx = data.payments[0];",
+                  "    pm.expect(cautionTx.category).to.equal('DEPOSIT');",
+                  "    pm.expect(cautionTx.amount).to.equal(500000.0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"residenceUnitId\": \"{{test_unit2Id}}\",\n  \"tenantId\": null,\n  \"inlineTenant\": {\n    \"firstName\": \"Fatou\",\n    \"lastName\": \"Koné\",\n    \"email\": \"fatou.kone.qa.{{test_timestamp}}@test.com\",\n    \"phone\": \"+2250506070809\"\n  },\n  \"depositAmount\": 500000.0,\n  \"paymentFrequency\": \"ANNUAL\",\n  \"advanceMonths\": 12,\n  \"advancePaymentAmount\": 500000.0,\n  \"startDate\": \"2026-05-01\",\n  \"endDate\": \"2027-04-30\",\n  \"monthlyRentAtSign\": 200000.0\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases?unitId={{test_unit2Id}}",
+              "host": ["{{url}}"],
+              "path": ["api", "leases"],
+              "query": [
+                {
+                  "key": "unitId",
+                  "value": "{{test_unit2Id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "2.3 Verify Lease Details (Reliquat > 0 & Signature Indisponible)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "var leases = pm.response.json();",
+                  "var targetLeaseId = pm.collectionVariables.get('test_lease2Id');",
+                  "var lease = leases.find(function(l) { return l.id === targetLeaseId; });",
+                  "",
+                  "pm.test('Lease exists in response', function () {",
+                  "    pm.expect(lease).to.exist;",
+                  "});",
+                  "",
+                  "var depositAmount = lease.depositAmount || 0.0;",
+                  "var advanceMonths = lease.advanceMonths || 12;",
+                  "var nominalRent = lease.monthlyRentAtSign || 0.0;",
+                  "var serviceCharges = 50000.0;",
+                  "var totalRequiredRent = advanceMonths * (nominalRent + serviceCharges); // 3 000 000",
+                  "",
+                  "var totalPaidCaution = (lease.payments || [])",
+                  "    .filter(function(p) { return p.category === 'DEPOSIT'; })",
+                  "    .reduce(function(sum, p) { return sum + p.amount; }, 0.0);",
+                  "",
+                  "var totalPaidRent = (lease.payments || [])",
+                  "    .filter(function(p) { return p.category === 'RENT'; })",
+                  "    .reduce(function(sum, p) { return sum + p.amount; }, 0.0);",
+                  "",
+                  "var remainingCaution = Math.max(0.0, depositAmount - totalPaidCaution);",
+                  "var remainingRent = Math.max(0.0, totalRequiredRent - totalPaidRent);",
+                  "var totalRemaining = remainingCaution + remainingRent;",
+                  "",
+                  "pm.test('Caution soldée (Reliquat Caution = 0)', function () {",
+                  "    pm.expect(remainingCaution).to.equal(0.0);",
+                  "});",
+                  "",
+                  "pm.test('Reliquat Loyer d\\u0027avance exact : 3 000 000 FCFA restants', function () {",
+                  "    pm.expect(remainingRent).to.equal(3000000.0);",
+                  "});",
+                  "",
+                  "pm.test('Reliquat Global restant exact : 3 000 000 FCFA', function () {",
+                  "    pm.expect(totalRemaining).to.equal(3000000.0);",
+                  "});",
+                  "",
+                  "pm.test('Règle Métier : Signature indisponible (DOWN_PAYMENT_PAID)', function () {",
+                  "    pm.expect(lease.status).to.equal('DOWN_PAYMENT_PAID');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/api/leases?residenceId={{test_residenceId}}&leaseId={{test_lease2Id}}",
+              "host": ["{{url}}"],
+              "path": ["api", "leases"],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "leaseId",
+                  "value": "{{test_lease2Id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "2.4 Record Partial Rent Payment (Tranche 1 - 1 500 000)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "",
+                  "var totalPaidRent = data.payments",
+                  "    .filter(function(p) { return p.category === 'RENT'; })",
+                  "    .reduce(function(sum, p) { return sum + p.amount; }, 0.0);",
+                  "",
+                  "var remainingRent = 3000000.0 - totalPaidRent;",
+                  "",
+                  "pm.test('Versement loyer de 1 500 000 bien pris en compte', function () {",
+                  "    pm.expect(totalPaidRent).to.equal(1500000.0);",
+                  "    pm.expect(remainingRent).to.equal(1500000.0);",
+                  "});",
+                  "",
+                  "pm.test('Statut toujours DOWN_PAYMENT_PAID (signature non autorisée)', function () {",
+                  "    pm.expect(data.status).to.equal('DOWN_PAYMENT_PAID');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountPaid\": 1500000.0,\n  \"category\": \"RENT\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease2Id}}/payment",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease2Id}}", "payment"]
+            }
+          }
+        },
+        {
+          "name": "2.5 Record Final Rent Payment (Solde - 1 500 000)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "",
+                  "var totalPaidRent = data.payments",
+                  "    .filter(function(p) { return p.category === 'RENT'; })",
+                  "    .reduce(function(sum, p) { return sum + p.amount; }, 0.0);",
+                  "",
+                  "var remainingRent = 3000000.0 - totalPaidRent;",
+                  "",
+                  "pm.test('Total loyer versé = 3 000 000 FCFA (Reliquat Loyer = 0)', function () {",
+                  "    pm.expect(totalPaidRent).to.equal(3000000.0);",
+                  "    pm.expect(remainingRent).to.equal(0.0);",
+                  "});",
+                  "",
+                  "pm.test('Règle Métier : Statut basculé automatiquement vers PENDING_SIGNATURE dès que reliquat = 0', function () {",
+                  "    pm.expect(data.status).to.equal('PENDING_SIGNATURE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountPaid\": 1500000.0,\n  \"category\": \"RENT\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease2Id}}/payment",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease2Id}}", "payment"]
+            }
+          }
+        },
+        {
+          "name": "2.6 Final Lease Verification & Activation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "pm.test('Contrat finalisé et activé (SIGNED_ACTIVE)', function () {",
+                  "    pm.expect(data.status).to.equal('SIGNED_ACTIVE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SIGNED_ACTIVE\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease2Id}}/status",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease2Id}}", "status"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Scénario 3 : Flux Draft Wizard & Détection Bug Ventilation / Reliquat",
+      "description": "Reproduction exacte du flux rencontré dans l'UI (Appartement Paradie) :\n- Loyer de base = 1200 €, Charges = 40 € -> Loyer total mensuel = 1240 €\n- Caution requise = 1200 €\n- Total initial requis = 2440 €\n- Acompte initial versé dans le draft = 2000 €\n\nAttentes Métier strictes de QA :\n1. Ventilation correcte de l'acompte : Caution entièrement couverte (1200 €) et solde reporté sur le premier loyer (800 €).\n2. Reliquat caution = 0 €, Reliquat loyer = 440 €.\n3. Reliquat total restant = 440 € (et non 1200 € !).\n4. Signature non débloquée (DOWN_PAYMENT_PAID ou PARTIALLY_PAID).",
+      "item": [
+        {
+          "name": "3.1 Create Unit (Config 3 - Appartement Paradie T3)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "pm.test('Unit 3 created matching UI screen', function () {",
+                  "    pm.expect(data).to.have.property('id');",
+                  "    pm.expect(data.nominalRent).to.equal(1200.0);",
+                  "    pm.expect(data.serviceCharges).to.equal(40.0);",
+                  "    pm.collectionVariables.set('test_unit3Id', data.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Appartement Paradie T3 - QA {{test_timestamp}}\",\n  \"floor\": \"RDC\",\n  \"type\": \"T3\",\n  \"nominalRent\": 1200.0,\n  \"serviceCharges\": 40.0,\n  \"initialElectricityIndex\": 100.0,\n  \"equipmentIds\": []\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/units?residenceId={{test_residenceId}}",
+              "host": ["{{url}}"],
+              "path": ["api", "units"],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "3.2 Init Draft Lease",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "pm.test('Draft initialized with ID', function () {",
+                  "    pm.expect(data).to.have.property('id');",
+                  "    pm.collectionVariables.set('test_lease3Id', data.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"residenceUnitId\": \"{{test_unit3Id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/draft",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "draft"]
+            }
+          }
+        },
+        {
+          "name": "3.3 Update Draft Step: Tenant",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"step\": \"TENANT\",\n  \"inlineTenant\": {\n    \"firstName\": \"Emmanuel\",\n    \"lastName\": \"Gogang\",\n    \"email\": \"goganf.emmanuel.{{test_timestamp}}@test.fr\",\n    \"phone\": \"0654542231\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease3Id}}/draft/step",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease3Id}}", "draft", "step"]
+            }
+          }
+        },
+        {
+          "name": "3.4 Update Draft Step: Timeline",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"step\": \"TIMELINE\",\n  \"startDate\": \"2026-12-08\",\n  \"endDate\": \"2027-12-08\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease3Id}}/draft/step",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease3Id}}", "draft", "step"]
+            }
+          }
+        },
+        {
+          "name": "3.5 Update Draft Step: Financials (Caution 1200, Acompte 2000)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"step\": \"FINANCIALS\",\n  \"depositAmount\": 1200.0,\n  \"paymentFrequency\": \"MONTHLY\",\n  \"advanceMonths\": 1,\n  \"advancePaymentAmount\": 2000.0\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease3Id}}/draft/step",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease3Id}}", "draft", "step"]
+            }
+          }
+        },
+        {
+          "name": "3.6 Activate Draft Lease",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "var data = pm.response.json();",
+                  "pm.test('Statut non activé (signature bloquée tant que reliquat > 0)', function () {",
+                  "    pm.expect(['DOWN_PAYMENT_PAID', 'PARTIALLY_PAID']).to.include(data.status);",
+                  "    pm.expect(data.status).to.not.equal('PENDING_SIGNATURE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease3Id}}/activate",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease3Id}}", "activate"]
+            }
+          }
+        },
+        {
+          "name": "3.7 AUDIT QA : Vérification de la ventilation des transactions et du Reliquat (Exactitude attendue)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "var leases = pm.response.json();",
+                  "var targetLeaseId = pm.collectionVariables.get('test_lease3Id');",
+                  "var lease = leases.find(function(l) { return l.id === targetLeaseId; });",
+                  "",
+                  "pm.test('Contrat trouvé dans la liste', function () {",
+                  "    pm.expect(lease).to.exist;",
+                  "});",
+                  "",
+                  "var depositAmount = lease.depositAmount || 1200.0; // 1200",
+                  "var advanceMonths = lease.advanceMonths || 1;       // 1",
+                  "var nominalRent = lease.monthlyRentAtSign || 1200.0; // 1200",
+                  "var serviceCharges = 40.0;                         // 40",
+                  "var monthlyRentTotal = nominalRent + serviceCharges; // 1240",
+                  "var totalRequiredRent = advanceMonths * monthlyRentTotal; // 1240",
+                  "var totalRequired = depositAmount + totalRequiredRent; // 2440",
+                  "",
+                  "var totalPaidCaution = (lease.payments || [])",
+                  "    .filter(function(p) { return p.category === 'DEPOSIT'; })",
+                  "    .reduce(function(sum, p) { return sum + p.amount; }, 0.0);",
+                  "",
+                  "var totalPaidRent = (lease.payments || [])",
+                  "    .filter(function(p) { return p.category === 'RENT'; })",
+                  "    .reduce(function(sum, p) { return sum + p.amount; }, 0.0);",
+                  "",
+                  "var totalPaidOverall = (lease.payments || [])",
+                  "    .reduce(function(sum, p) { return sum + p.amount; }, 0.0);",
+                  "",
+                  "var remainingCaution = Math.max(0.0, depositAmount - totalPaidCaution);",
+                  "var remainingRent = Math.max(0.0, totalRequiredRent - totalPaidRent);",
+                  "var totalRemainingCategoryWise = remainingCaution + remainingRent;",
+                  "var actualRemaining = Math.max(0.0, totalRequired - totalPaidOverall);",
+                  "",
+                  "// --- TESTS DE REVEIL DU BUG METIER ---",
+                  "pm.test('AUDIT BUG VENTILATION : La caution de 1200 doit être enregistrée en DEPOSIT', function () {",
+                  "    pm.expect(totalPaidCaution).to.equal(1200.0, 'Bug: L acompte a ete enregistre uniquement en LEASE_PAYMENT / RENT sans ventiler la caution !');",
+                  "});",
+                  "",
+                  "pm.test('AUDIT BUG VENTILATION : Le loyer doit avoir recu le reliquat de 800 en RENT', function () {",
+                  "    pm.expect(totalPaidRent).to.equal(800.0, 'Bug: Le loyer a recu l integralite de 2000 au lieu des 800 restant apres caution !');",
+                  "});",
+                  "",
+                  "pm.test('AUDIT BUG RELIQUAT : Le reliquat global calcule doit etre de 440 (2440 requis - 2000 verses)', function () {",
+                  "    pm.expect(totalRemainingCategoryWise).to.equal(440.0, 'Bug UI/API : Le reliquat affiche 1200 au lieu de 440 !');",
+                  "});",
+                  "",
+                  "pm.test('AUDIT CALCUL RELIQUAT TOTAL REEL : 2440 - 2000 = 440', function () {",
+                  "    pm.expect(actualRemaining).to.equal(440.0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/api/leases?residenceId={{test_residenceId}}&leaseId={{test_lease3Id}}",
+              "host": ["{{url}}"],
+              "path": ["api", "leases"],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "leaseId",
+                  "value": "{{test_lease3Id}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Scénario 4 : Robustesse & Cas Négatifs (Edge Cases)",
+      "description": "Validation des barrières d'intégrité de l'API :\n- Rejet d'un paiement supérieur au reliquat (surpaiement)\n- Rejet d'une tentative de signature illégale quand le contrat n'est pas intégralement soldé\n- Rejet d'un montant de paiement négatif ou catégorie invalide",
+      "item": [
+        {
+          "name": "4.1 Reject Illegal Signature Activation on Unpaid Lease",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 400 Bad Request', function () {",
+                  "    pm.expect([400, 422]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SIGNED_ACTIVE\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease3Id}}/status",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease3Id}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "4.2 Reject Overpayment on Caution (Exceeds Required Deposit)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Surpaiement caution rejeté avec statut 400', function () {",
+                  "    pm.expect(pm.response.code).to.equal(400);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountPaid\": 50000.0,\n  \"category\": \"DEPOSIT\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease1Id}}/payment",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease1Id}}", "payment"]
+            }
+          }
+        },
+        {
+          "name": "4.3 Reject Overpayment on Rent (Exceeds Required Rent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Surpaiement loyer d avance rejeté avec statut 400', function () {",
+                  "    pm.expect(pm.response.code).to.equal(400);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountPaid\": 50000.0,\n  \"category\": \"RENT\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease1Id}}/payment",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease1Id}}", "payment"]
+            }
+          }
+        },
+        {
+          "name": "4.4 Reject Invalid Payment Category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Catégorie de paiement non autorisée rejetée avec statut 400', function () {",
+                  "    pm.expect(pm.response.code).to.equal(400);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountPaid\": 100.0,\n  \"category\": \"ELECTRICITY\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease2Id}}/payment",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease2Id}}", "payment"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "99 - Teardown & Clean Up",
+      "description": "Nettoyage garanti des ressources créées pendant les tests (résiliation, suppression des baux, suppression des logements et de la résidence de test).",
+      "item": [
+        {
+          "name": "99.1 Terminate Lease 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Lease 1 set to TERMINATED', function () {",
+                  "    pm.expect([200, 404]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"TERMINATED\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease1Id}}/status",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease1Id}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "99.2 Delete Lease 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Lease 1 deleted', function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease1Id}}",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease1Id}}"]
+            }
+          }
+        },
+        {
+          "name": "99.3 Terminate Lease 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Lease 2 set to TERMINATED', function () {",
+                  "    pm.expect([200, 404]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"TERMINATED\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease2Id}}/status",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease2Id}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "99.4 Delete Lease 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Lease 2 deleted', function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease2Id}}",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease2Id}}"]
+            }
+          }
+        },
+        {
+          "name": "99.5 Terminate Lease 3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Lease 3 set to TERMINATED', function () {",
+                  "    pm.expect([200, 404]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"TERMINATED\"\n}"
+            },
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease3Id}}/status",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease3Id}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "99.6 Delete Lease 3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Lease 3 deleted', function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/api/leases/{{test_lease3Id}}",
+              "host": ["{{url}}"],
+              "path": ["api", "leases", "{{test_lease3Id}}"]
+            }
+          }
+        },
+        {
+          "name": "99.7 Delete Unit 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Unit 1 deleted', function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/api/units?residenceId={{test_residenceId}}&unitId={{test_unit1Id}}",
+              "host": ["{{url}}"],
+              "path": ["api", "units"],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "unitId",
+                  "value": "{{test_unit1Id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "99.8 Delete Unit 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Unit 2 deleted', function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/api/units?residenceId={{test_residenceId}}&unitId={{test_unit2Id}}",
+              "host": ["{{url}}"],
+              "path": ["api", "units"],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "unitId",
+                  "value": "{{test_unit2Id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "99.9 Delete Unit 3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Unit 3 deleted', function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/api/units?residenceId={{test_residenceId}}&unitId={{test_unit3Id}}",
+              "host": ["{{url}}"],
+              "path": ["api", "units"],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{test_residenceId}}"
+                },
+                {
+                  "key": "unitId",
+                  "value": "{{test_unit3Id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "99.10 Delete Residence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Residence deleted', function () {",
+                  "    pm.expect([200, 204, 404]).to.include(pm.response.code);",
+                  "});",
+                  "",
+                  "var varsToClear = [",
+                  "    'test_residenceId', 'test_unit1Id', 'test_lease1Id',",
+                  "    'test_unit2Id', 'test_lease2Id', 'test_unit3Id', 'test_lease3Id',",
+                  "    'authToken', 'test_managerEmail'",
+                  "];",
+                  "varsToClear.forEach(function(v) { pm.collectionVariables.unset(v); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/api/residences/{{test_residenceId}}",
+              "host": ["{{url}}"],
+              "path": ["api", "residences", "{{test_residenceId}}"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

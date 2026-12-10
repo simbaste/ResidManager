@@ -178,17 +178,24 @@ jobs:
         id: run_newman
         run: |
           mkdir -p newman-reports
+          echo "Running Full E2E Test Suite..."
           newman run server/postman/ResidManager.postman_collection.json \
             --env-var url="https://residmanager-api-test-1043005566320.europe-west1.run.app" \
             --reporters cli,htmlextra \
-            --reporter-htmlextra-export newman-reports/test-report.html
+            --reporter-htmlextra-export newman-reports/test-report-full.html
+
+          echo "Running Lease Management QA Suite..."
+          newman run server/postman/ResidManager_Lease_Management.postman_collection.json \
+            --env-var url="https://residmanager-api-test-1043005566320.europe-west1.run.app" \
+            --reporters cli,htmlextra \
+            --reporter-htmlextra-export newman-reports/test-report-leases.html
 
       - name: Upload Test Report Artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: postman-test-report
-          path: newman-reports/test-report.html
+          name: postman-test-reports
+          path: newman-reports/*.html
           retention-days: 14
 
       - name: Send Email Alert on Failure

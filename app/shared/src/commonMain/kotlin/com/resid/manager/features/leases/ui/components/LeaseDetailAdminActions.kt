@@ -63,10 +63,14 @@ fun LeaseDetailAdminActions(
     val totalPaidCaution = lease.payments.filter { it.category == LeaseCategory.DEPOSIT }.sumOf { it.amount }
     val totalPaidRent = lease.payments.filter { it.category == LeaseCategory.RENT }.sumOf { it.amount }
 
+    val totalRequired = (lease.depositAmount ?: 0.0) + totalRequiredRent
+    val totalPaidOverall = totalPaidCaution + totalPaidRent
+
     val remainingCaution = maxOf(0.0, (lease.depositAmount ?: 0.0) - totalPaidCaution)
     val remainingRent = maxOf(0.0, totalRequiredRent - totalPaidRent)
     val isCautionFullyPaid = remainingCaution <= 0.0
-    val totalRemaining = remainingCaution + remainingRent
+    // Le reliquat global restant est le solde net entre le total requis et l'ensemble des montants perçus
+    val totalRemaining = maxOf(0.0, totalRequired - totalPaidOverall)
 
     var paymentAmountText by remember { mutableStateOf("") }
     var paymentCategorySelected by remember(isCautionFullyPaid) {

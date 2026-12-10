@@ -13,6 +13,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.sum
 import org.jetbrains.exposed.v1.jdbc.select
 import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 
 object DashboardService {
@@ -27,14 +28,14 @@ object DashboardService {
         val (startDate, endDate) = when (filterType.uppercase()) {
             "MONTH" -> {
                 val start = now.withDayOfMonth(1)
-                val end = now.with(java.time.temporal.TemporalAdjusters.lastDayOfMonth())
+                val end = now.with(TemporalAdjusters.lastDayOfMonth())
                 start to end
             }
             "QUARTER" -> {
                 val month = now.monthValue
                 val quarterStartMonth = ((month - 1) / 3) * 3 + 1
                 val start = LocalDate.of(now.year, quarterStartMonth, 1)
-                val end = start.plusMonths(2).with(java.time.temporal.TemporalAdjusters.lastDayOfMonth())
+                val end = start.plusMonths(2).with(TemporalAdjusters.lastDayOfMonth())
                 start to end
             }
             "YEAR" -> {
