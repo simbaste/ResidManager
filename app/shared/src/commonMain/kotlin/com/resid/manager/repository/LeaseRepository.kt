@@ -136,38 +136,42 @@ class LeaseRepositoryImpl(
     }
 
     override suspend fun initDraft(token: String, residenceUnitId: String): Result<LeaseDto> {
-        return try {
-            val response = httpClient.post("${ApiClient.BASE_URL}/api/leases/draft") {
-                header(HttpHeaders.Authorization, "Bearer $token")
-                contentType(ContentType.Application.Json)
-                setBody(LeaseDraftInitRequest(residenceUnitId))
+        return ApiClient.withRetry(maxAttempts = 3) {
+            try {
+                val response = httpClient.post("${ApiClient.BASE_URL}/api/leases/draft") {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                    contentType(ContentType.Application.Json)
+                    setBody(LeaseDraftInitRequest(residenceUnitId))
+                }
+                if (response.status == HttpStatusCode.Created || response.status == HttpStatusCode.OK) {
+                    Result.success(response.body())
+                } else {
+                    val errorMsg = ApiClient.parseErrorMessage(response, "Erreur lors de l'initialisation du brouillon de bail.")
+                    Result.failure(Exception(errorMsg))
+                }
+            } catch (e: Exception) {
+                Result.failure(Exception("Erreur d'initialisation du brouillon : ${e.message}"))
             }
-            if (response.status == HttpStatusCode.Created || response.status == HttpStatusCode.OK) {
-                Result.success(response.body())
-            } else {
-                val errorMsg = ApiClient.parseErrorMessage(response, "Erreur lors de l'initialisation du brouillon de bail.")
-                Result.failure(Exception(errorMsg))
-            }
-        } catch (e: Exception) {
-            Result.failure(Exception("Erreur d'initialisation du brouillon : ${e.message}"))
         }
     }
 
     override suspend fun updateDraftStep(token: String, leaseId: String, request: LeaseDraftStepUpdateRequest): Result<LeaseDto> {
-        return try {
-            val response = httpClient.put("${ApiClient.BASE_URL}/api/leases/$leaseId/draft/step") {
-                header(HttpHeaders.Authorization, "Bearer $token")
-                contentType(ContentType.Application.Json)
-                setBody(request)
+        return ApiClient.withRetry(maxAttempts = 3) {
+            try {
+                val response = httpClient.put("${ApiClient.BASE_URL}/api/leases/$leaseId/draft/step") {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                    contentType(ContentType.Application.Json)
+                    setBody(request)
+                }
+                if (response.status == HttpStatusCode.OK) {
+                    Result.success(response.body())
+                } else {
+                    val errorMsg = ApiClient.parseErrorMessage(response, "Erreur lors de la sauvegarde de l'étape.")
+                    Result.failure(Exception(errorMsg))
+                }
+            } catch (e: Exception) {
+                Result.failure(Exception("Erreur de sauvegarde de l'étape : ${e.message}"))
             }
-            if (response.status == HttpStatusCode.OK) {
-                Result.success(response.body())
-            } else {
-                val errorMsg = ApiClient.parseErrorMessage(response, "Erreur lors de la sauvegarde de l'étape.")
-                Result.failure(Exception(errorMsg))
-            }
-        } catch (e: Exception) {
-            Result.failure(Exception("Erreur de sauvegarde de l'étape : ${e.message}"))
         }
     }
 
