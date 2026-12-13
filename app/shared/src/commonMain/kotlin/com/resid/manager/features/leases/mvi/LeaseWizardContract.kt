@@ -16,10 +16,11 @@ enum class WizardStepStatus {
 }
 
 data class LeaseWizardUiState(
-    val currentStep: WizardStep = WizardStep.UNIT,
+    val currentStep: WizardStep? = WizardStep.UNIT,
     val stepStatuses: Map<WizardStep, WizardStepStatus> = WizardStep.entries.associateWith { step ->
         if (step == WizardStep.UNIT) WizardStepStatus.ACTIVE else WizardStepStatus.LOCKED
     },
+    val savedSteps: Set<WizardStep> = emptySet(),
     val completionPercentage: Int = 0,
 
     // Residence context & Units

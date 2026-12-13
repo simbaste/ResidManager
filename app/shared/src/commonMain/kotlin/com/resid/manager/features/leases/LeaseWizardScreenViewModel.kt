@@ -114,6 +114,10 @@ class LeaseWizardScreenViewModel(
     }
 
     private fun handleSetExpandedStep(step: WizardStep) {
+        if (uiState.value.currentStep == step) {
+            updateState { it.copy(currentStep = null) }
+            return
+        }
         if (!isStepAccessible(step)) {
             updateState { it.copy(errorMessage = "Veuillez d'abord choisir et valider le logement (Étape 1).") }
             return
@@ -154,7 +158,7 @@ class LeaseWizardScreenViewModel(
                         }
 
                         // If opened with pre-selected unit and no draft exists yet, initialize draft on backend
-                        if (intent.draftLeaseId == null && !initUnitId.isNullOrBlank()) {
+                        if (intent.draftLeaseId == null && initUnitId.isNotBlank()) {
                             initLeaseDraftUseCase(session.token, initUnitId)
                                 .onSuccess { lease ->
                                     if (lease.tenantId != null || lease.startDate != null || lease.status != LeaseStatusDto.DRAFT) {
@@ -162,7 +166,10 @@ class LeaseWizardScreenViewModel(
                                         loadExistingDraft(session.token, residenceId, lease.id)
                                     } else {
                                         updateState { s ->
-                                            val updated = s.copy(draftLeaseId = lease.id)
+                                            val updated = s.copy(
+                                                draftLeaseId = lease.id,
+                                                savedSteps = s.savedSteps + WizardStep.UNIT
+                                            )
                                             recalculateCompletionAndStatuses(updated, completed = WizardStep.UNIT)
                                         }
                                     }
@@ -203,9 +210,20 @@ class LeaseWizardScreenViewModel(
                     updateState { state ->
                         val unit = state.availableUnits.firstOrNull { it.id == lease.residenceUnitId }
                         val rentAndCharges = unit?.let { u -> u.nominalRent + u.serviceCharges } ?: 0.0
+
+                        val restoredSavedSteps = buildSet {
+                            if (lease.residenceUnitId.isNotBlank()) add(WizardStep.UNIT)
+                            if (lease.tenantId != null) add(WizardStep.TENANT)
+                            if (lease.guarantor != null) add(WizardStep.GUARANTOR)
+                            if (lease.depositAmount != null) add(WizardStep.FINANCIALS)
+                            if (!lease.startDate.isNullOrBlank() && !lease.endDate.isNullOrBlank()) add(WizardStep.TIMELINE)
+                            if (lease.status == LeaseStatusDto.SIGNED_ACTIVE) add(WizardStep.SIGNATURE)
+                        }
+
                         val updated = state.copy(
                             isLoading = false,
                             draftLeaseId = lease.id,
+                            savedSteps = restoredSavedSteps,
                             leaseStatus = lease.status,
                             draftTenantId = lease.tenantId,
                             draftTenantName = tenantFullName,
@@ -276,17 +294,17 @@ class LeaseWizardScreenViewModel(
         if (state.leaseStatus == LeaseStatusDto.SIGNED_ACTIVE) {
             return WizardStep.INVENTORY
         }
-        val hasUnit = state.draftResidenceUnitId.isNotBlank() && state.draftLeaseId != null
-        if (!hasUnit) return WizardStep.UNIT
+        val isUnitSaved = WizardStep.UNIT in state.savedSteps && state.draftResidenceUnitId.isNotBlank() && state.draftLeaseId != null
+        if (!isUnitSaved) return WizardStep.UNIT
 
-        val hasTenant = state.draftTenantId != null || (state.isInlineTenant && state.inlineFirstName.isNotBlank())
-        if (!hasTenant) return WizardStep.TENANT
+        val isTenantSaved = WizardStep.TENANT in state.savedSteps
+        if (!isTenantSaved) return WizardStep.TENANT
 
-        val hasFinancials = (state.draftDepositAmount.toDoubleOrNull() ?: -1.0) >= 0.0 && state.draftPaymentFrequency.isNotBlank()
-        if (!hasFinancials) return WizardStep.FINANCIALS
+        val isFinancialsSaved = WizardStep.FINANCIALS in state.savedSteps
+        if (!isFinancialsSaved) return WizardStep.FINANCIALS
 
-        val hasDates = state.draftStartDate.isNotBlank() && state.draftEndDate.isNotBlank() && state.computedDurationMonths > 0
-        if (!hasDates) return WizardStep.TIMELINE
+        val isTimelineSaved = WizardStep.TIMELINE in state.savedSteps
+        if (!isTimelineSaved) return WizardStep.TIMELINE
 
         return WizardStep.SIGNATURE
     }
@@ -581,6 +599,7 @@ class LeaseWizardScreenViewModel(
                             val updated = s.copy(
                                 isSavingStep = false,
                                 draftLeaseId = lease.id,
+                                savedSteps = s.savedSteps + WizardStep.UNIT,
                                 currentStep = WizardStep.TENANT
                             )
                             recalculateCompletionAndStatuses(updated, completed = WizardStep.UNIT)
@@ -680,7 +699,11 @@ class LeaseWizardScreenViewModel(
             finalizeLeaseUseCase(session.token, leaseId)
                 .onSuccess { finalized ->
                     updateState { s ->
-                        val updated = s.copy(isSavingStep = false)
+                        val updated = s.copy(
+                            isSavingStep = false,
+                            leaseStatus = finalized.status,
+                            savedSteps = s.savedSteps + WizardStep.SIGNATURE
+                        )
                         recalculateCompletionAndStatuses(updated, completed = WizardStep.SIGNATURE)
                     }
                     emitEffect(LeaseWizardEffect.LeaseFinalizedSuccess(finalized))
@@ -720,9 +743,11 @@ class LeaseWizardScreenViewModel(
                     val tenantPhone = tenantUser?.phone
 
                     updateState { s ->
+                        val updatedSavedSteps = if (markSkipped) s.savedSteps else s.savedSteps + completedStep
                         val updated = s.copy(
                             isSavingStep = false,
                             currentStep = nextStep,
+                            savedSteps = updatedSavedSteps,
                             draftTenantId = updatedLease.tenantId ?: s.draftTenantId,
                             draftTenantName = tenantFullName ?: s.draftTenantName,
                             draftTenantEmail = tenantEmail ?: s.draftTenantEmail,
@@ -748,10 +773,10 @@ class LeaseWizardScreenViewModel(
             newStatuses[completed] = if (isSkipped) WizardStepStatus.SKIPPED else WizardStepStatus.COMPLETED
         }
 
-        val isUnitSaved = state.draftLeaseId != null && state.draftResidenceUnitId.isNotBlank()
-        val hasTenant = (state.draftTenantId != null) || (state.isInlineTenant && state.inlineFirstName.isNotBlank())
-        val hasFinancials = (state.draftDepositAmount.toDoubleOrNull() ?: -1.0) >= 0.0 && state.draftPaymentFrequency.isNotBlank()
-        val hasDates = state.draftStartDate.isNotBlank() && state.draftEndDate.isNotBlank() && state.computedDurationMonths > 0
+        val isUnitSaved = WizardStep.UNIT in state.savedSteps && state.draftLeaseId != null && state.draftResidenceUnitId.isNotBlank()
+        val isTenantSaved = WizardStep.TENANT in state.savedSteps
+        val isFinancialsSaved = WizardStep.FINANCIALS in state.savedSteps
+        val isTimelineSaved = WizardStep.TIMELINE in state.savedSteps
         
         // If unit is not saved yet, steps 2 to 7 are locked
         WizardStep.entries.forEach { step ->
@@ -764,42 +789,55 @@ class LeaseWizardScreenViewModel(
             }
         }
 
-        // Auto-mark completed steps if data exists
+        // UNIT: Marked COMPLETED if saved
         if (isUnitSaved && newStatuses[WizardStep.UNIT] != WizardStepStatus.SKIPPED) {
             newStatuses[WizardStep.UNIT] = WizardStepStatus.COMPLETED
         }
-        if (hasTenant && newStatuses[WizardStep.TENANT] != WizardStepStatus.SKIPPED) {
+
+        // TENANT: Marked COMPLETED if saved on backend
+        if (isTenantSaved && newStatuses[WizardStep.TENANT] != WizardStepStatus.SKIPPED) {
             newStatuses[WizardStep.TENANT] = WizardStepStatus.COMPLETED
+        } else if (!isTenantSaved && newStatuses[WizardStep.TENANT] == WizardStepStatus.COMPLETED) {
+            newStatuses[WizardStep.TENANT] = WizardStepStatus.UPCOMING
         }
         
-        // Guarantor (Optional):
-        // If guarantor info is filled or guarantor exists on lease, mark COMPLETED.
-        // If empty but later steps are filled, mark as SKIPPED so it never blocks.
-        val hasGuarantor = state.selectedGuarantorId != null || state.guarantorLastName.isNotBlank()
-        val laterStepsFilled = hasFinancials || hasDates
-        if (hasGuarantor) {
+        // GUARANTOR (Optional):
+        // If saved on backend, mark COMPLETED.
+        // If explicitly skipped or later steps are saved, mark as SKIPPED so it never blocks.
+        val isGuarantorSaved = WizardStep.GUARANTOR in state.savedSteps
+        val laterStepsSaved = isFinancialsSaved || isTimelineSaved
+        if (isGuarantorSaved) {
             if (newStatuses[WizardStep.GUARANTOR] != WizardStepStatus.SKIPPED) {
                 newStatuses[WizardStep.GUARANTOR] = WizardStepStatus.COMPLETED
             }
-        } else if (state.isGuarantorSkipped || laterStepsFilled) {
+        } else if (state.isGuarantorSkipped || laterStepsSaved) {
             newStatuses[WizardStep.GUARANTOR] = WizardStepStatus.SKIPPED
+        } else if (newStatuses[WizardStep.GUARANTOR] == WizardStepStatus.COMPLETED) {
+            newStatuses[WizardStep.GUARANTOR] = WizardStepStatus.UPCOMING
         }
 
-        if (hasFinancials && newStatuses[WizardStep.FINANCIALS] != WizardStepStatus.SKIPPED) {
+        // FINANCIALS: Marked COMPLETED only if saved on backend
+        if (isFinancialsSaved && newStatuses[WizardStep.FINANCIALS] != WizardStepStatus.SKIPPED) {
             newStatuses[WizardStep.FINANCIALS] = WizardStepStatus.COMPLETED
-        }
-        if (hasDates && newStatuses[WizardStep.TIMELINE] != WizardStepStatus.SKIPPED) {
-            newStatuses[WizardStep.TIMELINE] = WizardStepStatus.COMPLETED
+        } else if (!isFinancialsSaved && newStatuses[WizardStep.FINANCIALS] == WizardStepStatus.COMPLETED) {
+            newStatuses[WizardStep.FINANCIALS] = WizardStepStatus.UPCOMING
         }
 
-        // Inventory (Optional): If timeline is filled, mark inventory as SKIPPED unless already completed
-        if (hasDates && newStatuses[WizardStep.INVENTORY] != WizardStepStatus.COMPLETED) {
+        // TIMELINE: Marked COMPLETED only if saved on backend
+        if (isTimelineSaved && newStatuses[WizardStep.TIMELINE] != WizardStepStatus.SKIPPED) {
+            newStatuses[WizardStep.TIMELINE] = WizardStepStatus.COMPLETED
+        } else if (!isTimelineSaved && newStatuses[WizardStep.TIMELINE] == WizardStepStatus.COMPLETED) {
+            newStatuses[WizardStep.TIMELINE] = WizardStepStatus.UPCOMING
+        }
+
+        // INVENTORY (Optional): If timeline is saved, mark inventory as SKIPPED unless already completed
+        if (isTimelineSaved && newStatuses[WizardStep.INVENTORY] != WizardStepStatus.COMPLETED) {
             newStatuses[WizardStep.INVENTORY] = WizardStepStatus.SKIPPED
         }
 
-        // Dynamic Lock on SIGNATURE: Only unlock if required steps (UNIT, TENANT, FINANCIALS, TIMELINE) are complete
+        // Dynamic Lock on SIGNATURE: Only unlock if all required steps are saved on backend
         val isAlreadySigned = state.leaseStatus == LeaseStatusDto.SIGNED_ACTIVE
-        val canSign = !isAlreadySigned && isUnitSaved && hasTenant && hasFinancials && hasDates
+        val canSign = !isAlreadySigned && isUnitSaved && isTenantSaved && isFinancialsSaved && isTimelineSaved
 
         newStatuses[WizardStep.SIGNATURE] = when {
             isAlreadySigned -> WizardStepStatus.COMPLETED
