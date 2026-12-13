@@ -20,6 +20,13 @@ compose.desktop {
     application {
         mainClass = "com.resid.manager.desktop.MainKt"
 
+        val env = project.findProperty("appEnv") as? String
+            ?: System.getenv("APP_ENV")
+            ?: System.getProperty("APP_ENV")
+            ?: "DEV"
+
+        jvmArgs("-DAPP_ENV=$env")
+
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "ResidManager"
@@ -28,4 +35,28 @@ compose.desktop {
             copyright = "© 2026 ResidManager. All rights reserved."
         }
     }
+}
+
+tasks.register<JavaExec>("runDev") {
+    group = "application"
+    description = "Runs the desktop app pointing to DEV environment (localhost:8081)"
+    mainClass.set("com.resid.manager.desktop.MainKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    environment("APP_ENV", "DEV")
+}
+
+tasks.register<JavaExec>("runTest") {
+    group = "application"
+    description = "Runs the desktop app pointing to TEST environment (Cloud Test)"
+    mainClass.set("com.resid.manager.desktop.MainKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    environment("APP_ENV", "TEST")
+}
+
+tasks.register<JavaExec>("runProd") {
+    group = "application"
+    description = "Runs the desktop app pointing to PROD environment (Cloud Prod)"
+    mainClass.set("com.resid.manager.desktop.MainKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    environment("APP_ENV", "PROD")
 }

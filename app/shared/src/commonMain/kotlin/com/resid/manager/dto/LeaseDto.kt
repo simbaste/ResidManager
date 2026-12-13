@@ -70,7 +70,11 @@ data class InlineTenantCreateRequest(
     val firstName: String,
     val lastName: String,
     val email: String,
-    val phone: String? = null
+    val phone: String? = null,
+    val profession: String? = null,
+    val idType: String? = null,
+    val idNumber: String? = null,
+    val idDocumentUrl: String? = null
 )
 
 @Serializable

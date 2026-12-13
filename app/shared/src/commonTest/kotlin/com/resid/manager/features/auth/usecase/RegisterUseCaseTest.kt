@@ -76,6 +76,14 @@ class RegisterUseCaseTest {
         override suspend fun uploadUnitPhotoToR2(residenceId: String, unitId: String, bytes: ByteArray, mimeType: String, extension: String, token: String): Result<String> {
             return Result.success(returnedUrl)
         }
+
+        override suspend fun uploadDocumentToR2(bytes: ByteArray, mimeType: String, extension: String, token: String): Result<String> {
+            return if (shouldFail) {
+                Result.failure(Exception("R2 upload failure"))
+            } else {
+                Result.success(returnedUrl)
+            }
+        }
     }
 
     @Test

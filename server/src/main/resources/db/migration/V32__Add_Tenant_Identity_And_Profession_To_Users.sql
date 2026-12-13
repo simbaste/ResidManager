@@ -1,0 +1,4 @@
+-- V32__Add_Tenant_Identity_And_Profession_To_Users.sql
+ALTER TABLE users ADD COLUMN IF NOT EXISTS profession VARCHAR(150);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS id_type VARCHAR(50);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS id_number VARCHAR(100);

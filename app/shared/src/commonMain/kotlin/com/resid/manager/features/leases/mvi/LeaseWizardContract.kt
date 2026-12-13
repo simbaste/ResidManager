@@ -44,6 +44,12 @@ data class LeaseWizardUiState(
     val inlineLastName: String = "",
     val inlineEmail: String = "",
     val inlinePhone: String = "",
+    val inlineProfession: String = "",
+    val inlineIdType: String = "Carte d'identité",
+    val inlineIdNumber: String = "",
+    val inlineIdDocumentUrl: String? = null,
+    val inlineIdDocumentName: String? = null,
+    val isUploadingIdDocument: Boolean = false,
     val userQuery: String = "",
     val userResults: List<UserSearchDto> = emptyList(),
     val isSearchingUsers: Boolean = false,
@@ -114,6 +120,25 @@ sealed interface LeaseWizardIntent {
     data class SetInlineLastName(val value: String) : LeaseWizardIntent
     data class SetInlineEmail(val value: String) : LeaseWizardIntent
     data class SetInlinePhone(val value: String) : LeaseWizardIntent
+    data class SetInlineProfession(val value: String) : LeaseWizardIntent
+    data class SetInlineIdType(val value: String) : LeaseWizardIntent
+    data class SetInlineIdNumber(val value: String) : LeaseWizardIntent
+    data class UploadInlineIdDocument(val bytes: ByteArray, val fileName: String, val mimeType: String) : LeaseWizardIntent {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other == null || this::class != other::class) return false
+            other as UploadInlineIdDocument
+            return fileName == other.fileName && mimeType == other.mimeType && bytes.contentEquals(other.bytes)
+        }
+
+        override fun hashCode(): Int {
+            var result = bytes.contentHashCode()
+            result = 31 * result + fileName.hashCode()
+            result = 31 * result + mimeType.hashCode()
+            return result
+        }
+    }
+    data object RemoveInlineIdDocument : LeaseWizardIntent
     data object SubmitTenantStep : LeaseWizardIntent
 
     // Step 3: Guarantor Intents

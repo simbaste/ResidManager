@@ -77,6 +77,10 @@ object UserService {
             phone = newUser.phone,
             birthDate = newUser.birthDate?.toString(),
             avatarUrl = newUser.avatarUrl,
+            profession = newUser.profession,
+            idType = newUser.idType,
+            idNumber = newUser.idNumber,
+            idDocumentUrl = newUser.idDocumentUrl,
             createdAt = newUser.createdAt.toString(),
             updatedAt = newUser.updatedAt.toString()
         )
@@ -93,6 +97,10 @@ object UserService {
                 phone = user.phone,
                 birthDate = user.birthDate?.toString(),
                 avatarUrl = user.avatarUrl,
+                profession = user.profession,
+                idType = user.idType,
+                idNumber = user.idNumber,
+                idDocumentUrl = user.idDocumentUrl,
                 createdAt = user.createdAt.toString(),
                 updatedAt = user.updatedAt.toString()
             )
@@ -111,6 +119,10 @@ object UserService {
             phone = dbUser.phone,
             birthDate = dbUser.birthDate?.toString(),
             avatarUrl = dbUser.avatarUrl,
+            profession = dbUser.profession,
+            idType = dbUser.idType,
+            idNumber = dbUser.idNumber,
+            idDocumentUrl = dbUser.idDocumentUrl,
             createdAt = dbUser.createdAt.toString(),
             updatedAt = dbUser.updatedAt.toString()
         )
@@ -180,12 +192,27 @@ object UserService {
             }
         }
 
+        request.profession?.takeIf { it.isNotBlank() }?.let { dbUser.profession = it }
+        request.idType?.takeIf { it.isNotBlank() }?.let { dbUser.idType = it }
+        request.idNumber?.takeIf { it.isNotBlank() }?.let { dbUser.idNumber = it }
+        var oldIdDocToDelete: String? = null
+        request.idDocumentUrl?.let { newDocUrl ->
+            val cleanUrl = newDocUrl.ifBlank { null }
+            if (dbUser.idDocumentUrl != cleanUrl) {
+                oldIdDocToDelete = dbUser.idDocumentUrl
+                dbUser.idDocumentUrl = cleanUrl
+            }
+        }
+
         dbUser.updatedAt = LocalDateTime.now(Clock.systemUTC())
         dbUser.flush()
 
-        // Si l'ancien avatar a été remplacé ou supprimé, supprimer le fichier du bucket R2
+        // Si l'ancien avatar ou document a été remplacé ou supprimé, supprimer le fichier du bucket R2
         if (oldAvatarToDelete != null) {
             com.resid.manager.storage.R2StorageService().deleteFileByUrl(oldAvatarToDelete)
+        }
+        if (oldIdDocToDelete != null) {
+            com.resid.manager.storage.R2StorageService().deleteFileByUrl(oldIdDocToDelete)
         }
 
         UserDto(
@@ -196,6 +223,10 @@ object UserService {
             phone = dbUser.phone,
             birthDate = dbUser.birthDate?.toString(),
             avatarUrl = dbUser.avatarUrl,
+            profession = dbUser.profession,
+            idType = dbUser.idType,
+            idNumber = dbUser.idNumber,
+            idDocumentUrl = dbUser.idDocumentUrl,
             createdAt = dbUser.createdAt.toString(),
             updatedAt = dbUser.updatedAt.toString()
         )

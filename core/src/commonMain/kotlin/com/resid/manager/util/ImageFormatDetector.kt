@@ -9,6 +9,15 @@ object ImageFormatDetector {
     )
 
     fun detect(bytes: ByteArray): ImageFormat {
+        if (bytes.size >= 4 &&
+            bytes[0] == 0x25.toByte() && // '%'
+            bytes[1] == 0x50.toByte() && // 'P'
+            bytes[2] == 0x44.toByte() && // 'D'
+            bytes[3] == 0x46.toByte()    // 'F'
+        ) {
+            return ImageFormat(mimeType = "application/pdf", extension = "pdf")
+        }
+
         if (bytes.size < 12) {
             return ImageFormat(mimeType = "image/jpeg", extension = "jpg")
         }

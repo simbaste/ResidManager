@@ -102,7 +102,8 @@ fun LeaseWizardScreen(
         uiState = uiState,
         onIntent = viewModel::onIntent,
         onNavigateBack = onNavigateBack,
-        isStepEditable = { step -> viewModel.isStepEditable(step, uiState.leaseStatus) }
+        isStepEditable = { step -> viewModel.isStepEditable(step, uiState.leaseStatus) },
+        isStepAccessible = viewModel::isStepAccessible
     )
 }
 
@@ -112,7 +113,8 @@ fun LeaseWizardContent(
     uiState: LeaseWizardUiState,
     onIntent: (LeaseWizardIntent) -> Unit,
     onNavigateBack: () -> Unit,
-    isStepEditable: (WizardStep) -> Boolean = { true }
+    isStepEditable: (WizardStep) -> Boolean = { true },
+    isStepAccessible: (WizardStep) -> Boolean = { true }
 ) {
     Scaffold(
         topBar = {
@@ -293,7 +295,7 @@ fun LeaseWizardContent(
                                                 modifier = Modifier.padding(12.dp)
                                             )
                                         }
-                                    } else if (!editable && step != WizardStep.UNIT) {
+                                    } else if (!isStepAccessible(step) && step != WizardStep.UNIT) {
                                         Card(
                                             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -345,6 +347,12 @@ fun LeaseWizardContent(
                                                 inlineLastName = uiState.inlineLastName,
                                                 inlineEmail = uiState.inlineEmail,
                                                 inlinePhone = uiState.inlinePhone,
+                                                inlineProfession = uiState.inlineProfession,
+                                                inlineIdType = uiState.inlineIdType,
+                                                inlineIdNumber = uiState.inlineIdNumber,
+                                                inlineIdDocumentUrl = uiState.inlineIdDocumentUrl,
+                                                inlineIdDocumentName = uiState.inlineIdDocumentName,
+                                                isUploadingIdDocument = uiState.isUploadingIdDocument,
                                                 userQuery = uiState.userQuery,
                                                 userResults = uiState.userResults,
                                                 isSearchingUsers = uiState.isSearchingUsers,
@@ -380,6 +388,39 @@ fun LeaseWizardContent(
                                                             it
                                                         )
                                                     )
+                                                },
+                                                onInlineProfessionChanged = {
+                                                    onIntent(
+                                                        LeaseWizardIntent.SetInlineProfession(
+                                                            it
+                                                        )
+                                                    )
+                                                },
+                                                onInlineIdTypeChanged = {
+                                                    onIntent(
+                                                        LeaseWizardIntent.SetInlineIdType(
+                                                            it
+                                                        )
+                                                    )
+                                                },
+                                                onInlineIdNumberChanged = {
+                                                    onIntent(
+                                                        LeaseWizardIntent.SetInlineIdNumber(
+                                                            it
+                                                        )
+                                                    )
+                                                },
+                                                onUploadIdDocument = { bytes, name, mimeType ->
+                                                    onIntent(
+                                                        LeaseWizardIntent.UploadInlineIdDocument(
+                                                            bytes = bytes,
+                                                            fileName = name,
+                                                            mimeType = mimeType
+                                                        )
+                                                    )
+                                                },
+                                                onRemoveIdDocument = {
+                                                    onIntent(LeaseWizardIntent.RemoveInlineIdDocument)
                                                 },
                                                 onToggleInlineTenant = {
                                                     onIntent(

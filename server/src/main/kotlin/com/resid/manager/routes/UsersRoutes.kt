@@ -103,6 +103,19 @@ fun Route.userRoutes() {
                     UserService.searchUsers(query, residenceId, role)
                 }
             }
+
+            // POST /api/users/document-ticket : Get presigned upload ticket for user documents (PDF, images)
+            post("document-ticket") {
+                call.executeRequest(HttpStatusCode.OK) {
+                    val request = call.receive<com.resid.manager.dto.AvatarUploadTicketRequest>()
+                    val storageService = com.resid.manager.storage.R2StorageService()
+                    storageService.generateDocumentUploadTicket(
+                        scope = "users/documents",
+                        extension = request.extension,
+                        mimeType = request.mimeType
+                    )
+                }
+            }
         }
     }
 

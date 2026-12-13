@@ -15,6 +15,7 @@ interface StorageRepository {
     suspend fun uploadAvatarToR2(bytes: ByteArray, mimeType: String, extension: String): Result<String>
     suspend fun uploadResidencePhotoToR2(residenceId: String, bytes: ByteArray, mimeType: String, extension: String, token: String): Result<String>
     suspend fun uploadUnitPhotoToR2(residenceId: String, unitId: String, bytes: ByteArray, mimeType: String, extension: String, token: String): Result<String>
+    suspend fun uploadDocumentToR2(bytes: ByteArray, mimeType: String, extension: String, token: String): Result<String>
 }
 
 class StorageRepositoryImpl(
@@ -95,6 +96,33 @@ class StorageRepositoryImpl(
 
         if (!uploadResponse.status.isSuccess()) {
             error("Échec de l'upload de l'image du logement (code: ${uploadResponse.status.value})")
+        }
+
+        ticket.publicUrl
+    }
+
+    override suspend fun uploadDocumentToR2(
+        bytes: ByteArray,
+        mimeType: String,
+        extension: String,
+        token: String
+    ): Result<String> = runCatching {
+        // 1. Obtenir le ticket d'upload présigné pour les documents utilisateur (PDF, images)
+        val ticket: AvatarUploadTicketResponse = httpClient.post("$baseUrl/api/users/document-ticket") {
+            header(HttpHeaders.ContentType, "application/json")
+            header(HttpHeaders.Accept, "application/json")
+            header(HttpHeaders.Authorization, "Bearer $token")
+            setBody(AvatarUploadTicketRequest(mimeType = mimeType, extension = extension))
+        }.body()
+
+        // 2. Upload direct du binaire sur Cloudflare R2
+        val uploadResponse = httpClient.put(ticket.uploadUrl) {
+            setBody(bytes)
+            header(HttpHeaders.ContentType, mimeType)
+        }
+
+        if (!uploadResponse.status.isSuccess()) {
+            error("Échec de l'upload du document (code: ${uploadResponse.status.value})")
         }
 
         ticket.publicUrl

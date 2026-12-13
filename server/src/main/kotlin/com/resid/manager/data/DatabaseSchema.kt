@@ -23,6 +23,10 @@ object Users : UUIDTable("users") {
     val birthDate = date("birth_date").nullable()
     val phone = varchar("phone", 20).nullable()
     val avatarUrl = text("avatar_url").nullable()
+    val profession = varchar("profession", 150).nullable()
+    val idType = varchar("id_type", 50).nullable()
+    val idNumber = varchar("id_number", 100).nullable()
+    val idDocumentUrl = text("id_document_url").nullable()
     val createdAt = datetime("created_at")
     val updatedAt = datetime("updated_at")
 }
@@ -260,6 +264,10 @@ class User(id: EntityID<UUID>) : UUIDEntity(id) {
     var birthDate by Users.birthDate
     var phone by Users.phone
     var avatarUrl by Users.avatarUrl
+    var profession by Users.profession
+    var idType by Users.idType
+    var idNumber by Users.idNumber
+    var idDocumentUrl by Users.idDocumentUrl
     var createdAt by Users.createdAt
     var updatedAt by Users.updatedAt
 }

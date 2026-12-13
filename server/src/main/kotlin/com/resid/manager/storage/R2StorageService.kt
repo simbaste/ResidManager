@@ -20,6 +20,13 @@ class R2StorageService(
         "image/webp" to listOf("webp")
     )
 
+    private val allowedDocumentMimeTypes = mapOf(
+        "image/jpeg" to listOf("jpg", "jpeg"),
+        "image/png" to listOf("png"),
+        "image/webp" to listOf("webp"),
+        "application/pdf" to listOf("pdf")
+    )
+
     private val client: S3Client by lazy {
         S3Client {
             region = "auto"
@@ -29,6 +36,38 @@ class R2StorageService(
                 secretAccessKey = config.secretKey
             }
         }
+    }
+
+    suspend fun generateDocumentUploadTicket(scope: String, extension: String, mimeType: String): AvatarUploadTicketResponse {
+        val normalizedMimeType = mimeType.trim().lowercase()
+        val normalizedExtension = extension.trim().lowercase().removePrefix(".")
+
+        val allowedExtensionsForMime = allowedDocumentMimeTypes[normalizedMimeType]
+        if (allowedExtensionsForMime == null || !allowedExtensionsForMime.contains(normalizedExtension)) {
+            throw HttpError(
+                HttpStatusCode.BadRequest,
+                "Format de document non supporté. Types acceptés : PDF (.pdf), image/jpeg (.jpg, .jpeg), image/png (.png), image/webp (.webp)."
+            )
+        }
+
+        val sanitizedScope = scope.trim().trim('/')
+        val key = "$sanitizedScope/${UUID.randomUUID()}.$normalizedExtension"
+        val putRequest = PutObjectRequest {
+            bucket = config.bucketName
+            this.key = key
+            contentType = normalizedMimeType
+        }
+
+        val presignedUrl = client.presignPutObject(putRequest, 300.seconds)
+
+        val uploadUrl = presignedUrl.url.toString()
+        val publicUrl = "${config.publicDomain}/$key"
+
+        return AvatarUploadTicketResponse(
+            uploadUrl = uploadUrl,
+            publicUrl = publicUrl,
+            expiresInSeconds = 300
+        )
     }
 
     suspend fun generateAvatarUploadTicket(extension: String, mimeType: String): AvatarUploadTicketResponse {

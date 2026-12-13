@@ -3,6 +3,7 @@ package com.resid.manager.features.leases.ui.components.wizard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Person
@@ -25,7 +27,6 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -47,14 +48,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.resid.manager.dto.UserSearchDto
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WizardTenantStep(
+    modifier: Modifier = Modifier,
     isInlineTenant: Boolean,
     inlineFirstName: String,
     inlineLastName: String,
     inlineEmail: String,
     inlinePhone: String,
+    inlineProfession: String = "",
+    inlineIdType: String = "Carte d'identité",
+    inlineIdNumber: String = "",
+    inlineIdDocumentUrl: String? = null,
+    inlineIdDocumentName: String? = null,
+    isUploadingIdDocument: Boolean = false,
     userQuery: String,
     userResults: List<UserSearchDto>,
     isSearchingUsers: Boolean,
@@ -67,10 +74,14 @@ fun WizardTenantStep(
     onInlineLastNameChanged: (String) -> Unit,
     onInlineEmailChanged: (String) -> Unit,
     onInlinePhoneChanged: (String) -> Unit,
+    onInlineProfessionChanged: (String) -> Unit = {},
+    onInlineIdTypeChanged: (String) -> Unit = {},
+    onInlineIdNumberChanged: (String) -> Unit = {},
+    onUploadIdDocument: (ByteArray, String, String) -> Unit = { _, _, _ -> },
+    onRemoveIdDocument: () -> Unit = {},
     onToggleInlineTenant: (Boolean) -> Unit,
     onUserQueryChanged: (String) -> Unit,
     onUserSelected: (UserSearchDto) -> Unit,
-    modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -289,8 +300,8 @@ fun WizardTenantStep(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             OutlinedTextField(
-                                value = "",
-                                onValueChange = { },
+                                value = inlineProfession,
+                                onValueChange = onInlineProfessionChanged,
                                 label = { Text("Profession") },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true
@@ -300,32 +311,137 @@ fun WizardTenantStep(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                // Simplified Dropdown for ID Type (using textfield for mock)
+                                var idTypeExpanded by remember { mutableStateOf(false) }
+                                val idTypes = listOf("Carte d'identité", "Passeport", "Permis de conduire", "Titre de séjour")
+
+                                Box(modifier = Modifier.weight(1f)) {
+                                    OutlinedTextField(
+                                        value = inlineIdType,
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        label = { Text("Type de pièce") },
+                                        trailingIcon = {
+                                            Icon(
+                                                imageVector = if (idTypeExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    androidx.compose.foundation.layout.Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .clickable { idTypeExpanded = true }
+                                    )
+                                    androidx.compose.material3.DropdownMenu(
+                                        expanded = idTypeExpanded,
+                                        onDismissRequest = { idTypeExpanded = false }
+                                    ) {
+                                        idTypes.forEach { type ->
+                                            androidx.compose.material3.DropdownMenuItem(
+                                                text = { Text(type) },
+                                                onClick = {
+                                                    onInlineIdTypeChanged(type)
+                                                    idTypeExpanded = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
                                 OutlinedTextField(
-                                    value = "Carte d'identité",
-                                    onValueChange = { },
-                                    label = { Text("Type de pièce") },
-                                    modifier = Modifier.weight(1f),
-                                    readOnly = true,
-                                    trailingIcon = { Icon(Icons.Default.KeyboardArrowDown, contentDescription = null) }
-                                )
-                                OutlinedTextField(
-                                    value = "",
-                                    onValueChange = { },
+                                    value = inlineIdNumber,
+                                    onValueChange = onInlineIdNumberChanged,
                                     label = { Text("N° de pièce") },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
                                 )
                             }
 
-                            OutlinedButton(
-                                onClick = { /* Upload logic */ },
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Joindre le justificatif d'identité")
+                            val docPickerLauncher = com.resid.manager.ui.components.rememberDocumentPickerLauncher { picked ->
+                                onUploadIdDocument(picked.bytes, picked.name, picked.mimeType)
+                            }
+
+                            if (isUploadingIdDocument) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = "Téléchargement du document en cours...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            } else if (inlineIdDocumentUrl != null) {
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        val isPdf = inlineIdDocumentName?.endsWith(".pdf", ignoreCase = true) == true ||
+                                                inlineIdDocumentUrl.contains(".pdf", ignoreCase = true)
+                                        Icon(
+                                            imageVector = if (isPdf) Icons.Default.CheckCircle else Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = inlineIdDocumentName ?: "Justificatif d'identité joint",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = if (isPdf) "Document PDF importé avec succès" else "Image justificative importée avec succès",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        androidx.compose.material3.TextButton(
+                                            onClick = { docPickerLauncher.launch() }
+                                        ) {
+                                            Text("Remplacer")
+                                        }
+                                        androidx.compose.material3.IconButton(
+                                            onClick = onRemoveIdDocument
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Delete,
+                                                contentDescription = "Supprimer le document"
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { docPickerLauncher.launch() },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Joindre le justificatif d'identité (PDF ou Image)")
+                                }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                         }

@@ -40,6 +40,10 @@ data class UserDto(
     val phone: String?,
     val birthDate: String?,
     val avatarUrl: String? = null,
+    val profession: String? = null,
+    val idType: String? = null,
+    val idNumber: String? = null,
+    val idDocumentUrl: String? = null,
     val createdAt: String, // ISO-8601 string
     val updatedAt: String  // ISO-8601 string
 )
@@ -51,7 +55,11 @@ data class UserUpdateRequest(
     val lastName: String? = null,
     val birthDate: String? = null,
     val phone: String? = null,
-    val avatarUrl: String? = null
+    val avatarUrl: String? = null,
+    val profession: String? = null,
+    val idType: String? = null,
+    val idNumber: String? = null,
+    val idDocumentUrl: String? = null
 )
 
 @Serializable

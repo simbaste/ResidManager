@@ -46,4 +46,31 @@ class R2StorageServiceTest {
             }
         }
     }
+
+    @Test
+    fun testGenerateDocumentUploadTicket_pdf_success() = runBlocking {
+        val ticket = service.generateDocumentUploadTicket("users/documents", "pdf", "application/pdf")
+        assertEquals(300, ticket.expiresInSeconds)
+        assertTrue(ticket.publicUrl.startsWith("https://media-test.residmanager.com/users/documents/"))
+        assertTrue(ticket.publicUrl.endsWith(".pdf"))
+        assertTrue(ticket.uploadUrl.contains("residmanager-media-test"))
+        assertTrue(ticket.uploadUrl.contains("users/documents/"))
+    }
+
+    @Test
+    fun testGenerateDocumentUploadTicket_image_success() = runBlocking {
+        val ticket = service.generateDocumentUploadTicket("users/documents", "png", "image/png")
+        assertEquals(300, ticket.expiresInSeconds)
+        assertTrue(ticket.publicUrl.startsWith("https://media-test.residmanager.com/users/documents/"))
+        assertTrue(ticket.publicUrl.endsWith(".png"))
+    }
+
+    @Test
+    fun testGenerateDocumentUploadTicket_unsupportedMime() {
+        assertFailsWith<HttpError> {
+            runBlocking {
+                service.generateDocumentUploadTicket("users/documents", "exe", "application/x-msdownload")
+            }
+        }
+    }
 }

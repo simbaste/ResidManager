@@ -139,6 +139,11 @@ object LeaseService {
                     val t = request.inlineTenant
                     val existingUser = User.find { Users.email eq t.email.trim().lowercase() }.firstOrNull()
                     if (existingUser != null) {
+                        t.profession?.takeIf { it.isNotBlank() }?.let { existingUser.profession = it }
+                        t.idType?.takeIf { it.isNotBlank() }?.let { existingUser.idType = it }
+                        t.idNumber?.takeIf { it.isNotBlank() }?.let { existingUser.idNumber = it }
+                        t.idDocumentUrl?.takeIf { it.isNotBlank() }?.let { existingUser.idDocumentUrl = it }
+                        existingUser.updatedAt = now
                         existingUser
                     } else {
                         val hashedPwd = BCrypt.withDefaults().hashToString(12, "Test1234_".toCharArray())
@@ -147,6 +152,10 @@ object LeaseService {
                             this.lastName = t.lastName.trim()
                             this.email = t.email.trim().lowercase()
                             this.phone = t.phone?.trim()
+                            this.profession = t.profession?.trim()?.ifBlank { null }
+                            this.idType = t.idType?.trim()?.ifBlank { null }
+                            this.idNumber = t.idNumber?.trim()?.ifBlank { null }
+                            this.idDocumentUrl = t.idDocumentUrl?.trim()?.ifBlank { null }
                             this.passwordHash = hashedPwd
                             this.createdAt = now
                             this.updatedAt = now

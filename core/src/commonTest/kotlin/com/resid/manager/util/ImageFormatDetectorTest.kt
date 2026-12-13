@@ -60,4 +60,13 @@ class ImageFormatDetectorTest {
         assertEquals("heic", format.extension)
         assertTrue(format.isHeic)
     }
+
+    @Test
+    fun detect_pdf() {
+        val bytes = "%PDF-1.4 test document".encodeToByteArray()
+        val format = ImageFormatDetector.detect(bytes)
+        assertEquals("application/pdf", format.mimeType)
+        assertEquals("pdf", format.extension)
+        assertFalse(format.isHeic)
+    }
 }

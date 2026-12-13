@@ -32,6 +32,7 @@ class LeaseWizardScreenViewModel(
     private val saveLeaseStepUseCase: SaveLeaseStepUseCase,
     private val finalizeLeaseUseCase: FinalizeLeaseUseCase,
     private val loadLeaseDraftUseCase: LoadLeaseDraftUseCase,
+    private val storageRepository: com.resid.manager.repository.StorageRepository? = null,
     private val sessionStorage: SessionStorage? = null
 ) : MviViewModel<LeaseWizardUiState, LeaseWizardIntent, LeaseWizardEffect>(LeaseWizardUiState()) {
 
@@ -68,6 +69,13 @@ class LeaseWizardScreenViewModel(
                 it.copy(inlineEmail = intent.value, inlineEmailError = null)
             }
             is LeaseWizardIntent.SetInlinePhone -> updateState { it.copy(inlinePhone = intent.value) }
+            is LeaseWizardIntent.SetInlineProfession -> updateState { it.copy(inlineProfession = intent.value) }
+            is LeaseWizardIntent.SetInlineIdType -> updateState { it.copy(inlineIdType = intent.value) }
+            is LeaseWizardIntent.SetInlineIdNumber -> updateState { it.copy(inlineIdNumber = intent.value) }
+            is LeaseWizardIntent.UploadInlineIdDocument -> handleUploadInlineIdDocument(intent)
+            is LeaseWizardIntent.RemoveInlineIdDocument -> updateState {
+                it.copy(inlineIdDocumentUrl = null, inlineIdDocumentName = null)
+            }
             is LeaseWizardIntent.SubmitTenantStep -> submitTenantStep()
 
             // Step 3: Guarantor
@@ -405,6 +413,53 @@ class LeaseWizardScreenViewModel(
         return email.isNotBlank() && emailRegex.matches(email)
     }
 
+    private fun handleUploadInlineIdDocument(intent: LeaseWizardIntent.UploadInlineIdDocument) {
+        val storage = storageRepository ?: run {
+            updateState { it.copy(errorMessage = "Service de stockage non disponible.") }
+            return
+        }
+
+        viewModelScope.launch {
+            updateState { it.copy(isUploadingIdDocument = true) }
+            val detected = com.resid.manager.util.ImageFormatDetector.detect(intent.bytes)
+            val effectiveMime = if (intent.mimeType.isNotBlank() && intent.mimeType != "application/octet-stream") {
+                intent.mimeType
+            } else {
+                detected.mimeType
+            }
+            val effectiveExt = if (intent.fileName.contains(".")) {
+                intent.fileName.substringAfterLast(".").lowercase()
+            } else {
+                detected.extension
+            }
+
+            val token = sessionStorage?.loadSession()?.token ?: ""
+            val uploadResult = storage.uploadDocumentToR2(
+                bytes = intent.bytes,
+                mimeType = effectiveMime,
+                extension = effectiveExt,
+                token = token
+            )
+
+            uploadResult.onSuccess { publicUrl ->
+                updateState {
+                    it.copy(
+                        inlineIdDocumentUrl = publicUrl,
+                        inlineIdDocumentName = intent.fileName,
+                        isUploadingIdDocument = false
+                    )
+                }
+            }.onFailure { error ->
+                updateState {
+                    it.copy(
+                        isUploadingIdDocument = false,
+                        errorMessage = error.message ?: "Échec du téléchargement du justificatif d'identité."
+                    )
+                }
+            }
+        }
+    }
+
     private fun submitTenantStep() {
         val state = uiState.value
         if (state.isInlineTenant) {
@@ -445,7 +500,11 @@ class LeaseWizardScreenViewModel(
                 firstName = state.inlineFirstName.trim(),
                 lastName = state.inlineLastName.trim(),
                 email = state.inlineEmail.trim(),
-                phone = state.inlinePhone.trim().ifBlank { null }
+                phone = state.inlinePhone.trim().ifBlank { null },
+                profession = state.inlineProfession.trim().ifBlank { null },
+                idType = state.inlineIdType.trim().ifBlank { null },
+                idNumber = state.inlineIdNumber.trim().ifBlank { null },
+                idDocumentUrl = state.inlineIdDocumentUrl
             )
             val payload = LeaseDraftStepUpdateRequest(
                 step = "TENANT",

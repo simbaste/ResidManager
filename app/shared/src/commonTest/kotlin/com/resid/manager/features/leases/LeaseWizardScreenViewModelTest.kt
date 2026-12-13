@@ -110,6 +110,21 @@ class LeaseWizardScreenViewModelTest {
         override suspend fun updateUnitPhotos(token: String, residenceId: String, unitId: String, photos: List<ResidencePhotoDto>): Result<List<ResidencePhotoDto>> = TODO()
     }
 
+    private class FakeStorageRepository : com.resid.manager.repository.StorageRepository {
+        var lastUploadedBytes: ByteArray? = null
+        var lastMimeType: String? = null
+        var returnUrl: String = "https://media.residmanager.com/users/documents/test-doc.pdf"
+
+        override suspend fun uploadAvatarToR2(bytes: ByteArray, mimeType: String, extension: String): Result<String> = Result.success(returnUrl)
+        override suspend fun uploadResidencePhotoToR2(residenceId: String, bytes: ByteArray, mimeType: String, extension: String, token: String): Result<String> = Result.success(returnUrl)
+        override suspend fun uploadUnitPhotoToR2(residenceId: String, unitId: String, bytes: ByteArray, mimeType: String, extension: String, token: String): Result<String> = Result.success(returnUrl)
+        override suspend fun uploadDocumentToR2(bytes: ByteArray, mimeType: String, extension: String, token: String): Result<String> {
+            lastUploadedBytes = bytes
+            lastMimeType = mimeType
+            return Result.success(returnUrl)
+        }
+    }
+
     private class FakeUserRepository : UserRepository {
         override suspend fun searchUsers(token: String, query: String, residenceId: String?): Result<List<UserSearchDto>> = Result.success(emptyList())
     }
@@ -278,5 +293,70 @@ class LeaseWizardScreenViewModelTest {
         // Clicking UNIT again re-opens it
         viewModel.onIntent(LeaseWizardIntent.SetExpandedStep(WizardStep.UNIT))
         assertEquals(WizardStep.UNIT, viewModel.uiState.value.currentStep)
+    }
+
+    @Test
+    fun testInlineTenantAdditionalInfoFieldsUpdateState() = runTest {
+        val fakeRepo = FakeLeaseRepository(fakeLease)
+        val sessionStorage = FakeSessionStorage()
+        val viewModel = LeaseWizardScreenViewModel(
+            searchUsersUseCase = SearchUsersUseCase(FakeUserRepository()),
+            fetchTenantGuarantorsUseCase = FetchTenantGuarantorsUseCase(fakeRepo),
+            getAvailableUnitsUseCase = GetAvailableUnitsUseCase(FakeUnitRepository(listOf(fakeUnit))),
+            initLeaseDraftUseCase = InitLeaseDraftUseCase(fakeRepo),
+            saveLeaseStepUseCase = SaveLeaseStepUseCase(fakeRepo),
+            finalizeLeaseUseCase = FinalizeLeaseUseCase(fakeRepo),
+            loadLeaseDraftUseCase = LoadLeaseDraftUseCase(fakeRepo),
+            sessionStorage = sessionStorage
+        )
+
+        viewModel.onIntent(LeaseWizardIntent.ToggleInlineTenant(true))
+        viewModel.onIntent(LeaseWizardIntent.SetInlineProfession("Ingénieur Logiciel"))
+        viewModel.onIntent(LeaseWizardIntent.SetInlineIdType("Passeport"))
+        viewModel.onIntent(LeaseWizardIntent.SetInlineIdNumber("A12345678"))
+
+        val state = viewModel.uiState.value
+        assertEquals("Ingénieur Logiciel", state.inlineProfession)
+        assertEquals("Passeport", state.inlineIdType)
+        assertEquals("A12345678", state.inlineIdNumber)
+    }
+
+    @Test
+    fun testInlineTenantIdDocumentUploadAndRemoval() = runTest {
+        val fakeRepo = FakeLeaseRepository(fakeLease)
+        val sessionStorage = FakeSessionStorage()
+        val fakeStorage = FakeStorageRepository()
+        val viewModel = LeaseWizardScreenViewModel(
+            searchUsersUseCase = SearchUsersUseCase(FakeUserRepository()),
+            fetchTenantGuarantorsUseCase = FetchTenantGuarantorsUseCase(fakeRepo),
+            getAvailableUnitsUseCase = GetAvailableUnitsUseCase(FakeUnitRepository(listOf(fakeUnit))),
+            initLeaseDraftUseCase = InitLeaseDraftUseCase(fakeRepo),
+            saveLeaseStepUseCase = SaveLeaseStepUseCase(fakeRepo),
+            finalizeLeaseUseCase = FinalizeLeaseUseCase(fakeRepo),
+            loadLeaseDraftUseCase = LoadLeaseDraftUseCase(fakeRepo),
+            storageRepository = fakeStorage,
+            sessionStorage = sessionStorage
+        )
+
+        val docBytes = "%PDF-1.4 test document content".encodeToByteArray()
+        viewModel.onIntent(
+            LeaseWizardIntent.UploadInlineIdDocument(
+                bytes = docBytes,
+                fileName = "passeport.pdf",
+                mimeType = "application/pdf"
+            )
+        )
+        testScheduler.advanceUntilIdle()
+
+        val stateAfterUpload = viewModel.uiState.value
+        assertEquals("https://media.residmanager.com/users/documents/test-doc.pdf", stateAfterUpload.inlineIdDocumentUrl)
+        assertEquals("passeport.pdf", stateAfterUpload.inlineIdDocumentName)
+        assertEquals(false, stateAfterUpload.isUploadingIdDocument)
+
+        // Test removal
+        viewModel.onIntent(LeaseWizardIntent.RemoveInlineIdDocument)
+        val stateAfterRemoval = viewModel.uiState.value
+        assertEquals(null, stateAfterRemoval.inlineIdDocumentUrl)
+        assertEquals(null, stateAfterRemoval.inlineIdDocumentName)
     }
 }
