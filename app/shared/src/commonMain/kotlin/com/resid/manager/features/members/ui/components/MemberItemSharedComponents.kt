@@ -156,7 +156,38 @@ fun RoleBadge(
 fun StatusBadge(
     status: InvitationStatusDto,
     modifier: Modifier = Modifier,
+    isLinked: Boolean = true,
+    isTenant: Boolean = false
 ) {
+    if (isTenant && !isLinked) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF59E0B).copy(alpha = 0.18f)),
+            shape = RoundedCornerShape(9999.dp),
+            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.4f)),
+            modifier = modifier,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFF59E0B)),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "FICHE LOCALE",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFFF59E0B),
+                )
+            }
+        }
+        return
+    }
+
     val (bg, fg) = memberStatusColors(status)
     Card(
         colors = CardDefaults.cardColors(containerColor = bg),
@@ -176,7 +207,7 @@ fun StatusBadge(
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = status.name,
+                text = if (isTenant && isLinked) "COMPTE ASSOCIÉ" else status.name,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
                 color = fg,

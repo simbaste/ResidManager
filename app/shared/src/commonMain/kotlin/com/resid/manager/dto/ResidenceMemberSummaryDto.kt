@@ -15,5 +15,8 @@ data class ResidenceMemberSummaryDto(
     val email: String,
     val phone: String?,
     val roleDto: RoleDto, // OWNER, ADMIN, MANAGER, STAFF, TENANT
-    val status: InvitationStatusDto
+    val status: InvitationStatusDto,
+    val tenantId: String? = null,
+    val isLinked: Boolean = false,
+    val invitationToken: String? = null
 )

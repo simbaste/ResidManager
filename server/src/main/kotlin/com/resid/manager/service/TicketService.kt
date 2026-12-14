@@ -11,6 +11,7 @@ import com.resid.manager.data.ResidenceMembers
 import com.resid.manager.data.ResidenceUnit
 import com.resid.manager.data.ResidenceUnits
 import com.resid.manager.data.Role
+import com.resid.manager.data.Tenants
 import com.resid.manager.data.Ticket
 import com.resid.manager.data.TicketCategories
 import com.resid.manager.data.TicketCategoryEntity
@@ -211,11 +212,11 @@ object TicketService {
             Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF -> true
             Role.TENANT -> {
                 // Tenant can only create tickets on their active lease unit
-                val activeLeaseCount = Leases
+                val activeLeaseCount = (Leases innerJoin Tenants)
                     .select(Leases.id)
                     .where {
                         (Leases.residenceUnitId eq unitUuid) and
-                        (Leases.tenantId eq creatorId) and
+                        (Tenants.userId eq creatorId) and
                         (Leases.status eq LeaseStatus.SIGNED_ACTIVE)
                     }
                     .count()

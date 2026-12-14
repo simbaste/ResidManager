@@ -46,7 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.resid.manager.dto.UserSearchDto
+import com.resid.manager.dto.TenantDto
 
 @Composable
 fun WizardTenantStep(
@@ -62,9 +62,10 @@ fun WizardTenantStep(
     inlineIdDocumentUrl: String? = null,
     inlineIdDocumentName: String? = null,
     isUploadingIdDocument: Boolean = false,
-    userQuery: String,
-    userResults: List<UserSearchDto>,
-    isSearchingUsers: Boolean,
+    tenantQuery: String,
+    availableTenants: List<TenantDto>,
+    filteredTenants: List<TenantDto>,
+    isSearchingTenants: Boolean = false,
     draftTenantId: String?,
     draftTenantName: String,
     inlineFirstNameError: String? = null,
@@ -80,8 +81,8 @@ fun WizardTenantStep(
     onUploadIdDocument: (ByteArray, String, String) -> Unit = { _, _, _ -> },
     onRemoveIdDocument: () -> Unit = {},
     onToggleInlineTenant: (Boolean) -> Unit,
-    onUserQueryChanged: (String) -> Unit,
-    onUserSelected: (UserSearchDto) -> Unit,
+    onTenantQueryChanged: (String) -> Unit,
+    onTenantSelected: (TenantDto) -> Unit,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -132,12 +133,12 @@ fun WizardTenantStep(
         if (!isInlineTenant) {
             // Existing Tenant Search
             OutlinedTextField(
-                value = userQuery,
-                onValueChange = onUserQueryChanged,
-                label = { Text("Rechercher un membre (Nom, Email...)") },
+                value = tenantQuery,
+                onValueChange = onTenantQueryChanged,
+                label = { Text("Rechercher un locataire (Nom, Email, Téléphone...)") },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = {
-                    if (isSearchingUsers) {
+                    if (isSearchingTenants) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                     } else {
                         Icon(Icons.Default.Search, contentDescription = null)
@@ -146,40 +147,55 @@ fun WizardTenantStep(
                 singleLine = true
             )
 
-            if (userResults.isNotEmpty()) {
+            if (filteredTenants.isNotEmpty()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column {
-                        userResults.forEach { user ->
+                        filteredTenants.forEach { tenant ->
+                            val fullName = "${tenant.firstName} ${tenant.lastName}".trim()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onUserSelected(user) }
+                                    .clickable { onTenantSelected(tenant) }
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(4.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    color = if (tenant.isLinked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
                                     modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Person,
+                                        imageVector = if (tenant.isLinked) Icons.Outlined.Person else Icons.Default.Person,
                                         contentDescription = null,
                                         modifier = Modifier.padding(8.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                        tint = if (tenant.isLinked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(text = user.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                                    Text(text = user.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(text = fullName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                    val subDetails = listOfNotNull(tenant.email, tenant.phone).joinToString(" • ")
+                                    if (subDetails.isNotBlank()) {
+                                        Text(text = subDetails, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (tenant.isLinked) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                ) {
+                                    Text(
+                                        text = if (tenant.isLinked) "Compte associé" else "Fiche locale",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (tenant.isLinked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
                                 }
                             }
-                            if (user != userResults.last()) {
+                            if (tenant != filteredTenants.last()) {
                                 HorizontalDivider()
                             }
                         }

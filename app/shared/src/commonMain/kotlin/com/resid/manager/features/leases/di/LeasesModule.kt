@@ -37,7 +37,7 @@ val leasesFeatureModule = module {
 
     factory {
         LeaseWizardScreenViewModel(
-            searchUsersUseCase = get(),
+            fetchTenantsUseCase = get(),
             fetchTenantGuarantorsUseCase = get(),
             getAvailableUnitsUseCase = get(),
             initLeaseDraftUseCase = get(),

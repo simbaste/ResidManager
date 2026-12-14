@@ -23,7 +23,10 @@ data class MembersUiState(
     val selectedUserEmail: String = "",
     val selectedUserName: String = "",
     val selectedRole: String = "MANAGER",
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val selectedTenantForEdit: ResidenceMemberSummaryDto? = null,
+    val isUpdatingTenant: Boolean = false,
+    val editTenantErrorMessage: String? = null
 )
 
 sealed interface MembersIntent {
@@ -38,6 +41,9 @@ sealed interface MembersIntent {
     data class SelectUser(val user: UserSearchDto) : MembersIntent
     data class SelectRole(val role: String) : MembersIntent
     data object SubmitInvite : MembersIntent
+    data class OpenEditTenant(val member: ResidenceMemberSummaryDto) : MembersIntent
+    data object CloseEditTenant : MembersIntent
+    data class SubmitUpdateTenant(val tenantId: String, val request: com.resid.manager.dto.TenantUpdateRequest) : MembersIntent
 }
 
 sealed interface MembersEffect {

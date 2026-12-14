@@ -49,7 +49,7 @@ data class LeaseDto(
     val advanceMonths: Int? = 1,
     val payments: List<LeasePaymentDto> = emptyList(),
     val guarantor: GuarantorDto? = null,
-    val tenant: UserDto? = null
+    val tenant: TenantDto? = null
 )
 
 @Serializable
@@ -62,7 +62,8 @@ data class GuarantorDto(
     val monthlySalary: Double? = null,
     val relationship: String? = null,
     val jobTitle: String? = null,
-    val employer: String? = null
+    val employer: String? = null,
+    val payslipUrls: List<String> = emptyList()
 )
 
 @Serializable

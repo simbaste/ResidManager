@@ -10,20 +10,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import com.resid.manager.dto.ResidenceMemberSummaryDto
+import com.resid.manager.dto.RoleDto
 import com.resid.manager.ui.components.SortHeaderIcon
 
 @Composable
@@ -33,6 +41,7 @@ fun MembersTable(
     sortAscending: Boolean,
     onSortChanged: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onEditTenantClick: (ResidenceMemberSummaryDto) -> Unit = {}
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -124,6 +133,18 @@ fun MembersTable(
                         sortAscending = sortAscending
                     )
                 }
+
+                // Header: Actions
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "ACTIONS",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -192,7 +213,34 @@ fun MembersTable(
                             modifier = Modifier.weight(2f),
                             contentAlignment = Alignment.Center
                         ) {
-                            StatusBadge(status = member.status)
+                            StatusBadge(
+                                status = member.status,
+                                isLinked = member.isLinked,
+                                isTenant = member.roleDto == RoleDto.TENANT
+                            )
+                        }
+
+                        // Cell: Actions (Pencil icon if TENANT)
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (member.roleDto == RoleDto.TENANT) {
+                                IconButton(
+                                    onClick = { onEditTenantClick(member) },
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = "Modifier le locataire",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))

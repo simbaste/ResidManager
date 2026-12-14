@@ -12,6 +12,7 @@ import com.resid.manager.routes.inspectionsRoutes
 import com.resid.manager.routes.invitationsRoutes
 import com.resid.manager.routes.leasesRoutes
 import com.resid.manager.routes.residencesRoutes
+import com.resid.manager.routes.tenantsRoutes
 import com.resid.manager.routes.ticketsRoutes
 import com.resid.manager.routes.unitsRoutes
 import com.resid.manager.routes.userRoutes
@@ -186,6 +187,9 @@ fun Application.module() {
 
         // Leases
         leasesRoutes()
+
+        // Tenants
+        tenantsRoutes()
 
         // Inspection Reports (Move-in / Move-out)
         inspectionsRoutes()

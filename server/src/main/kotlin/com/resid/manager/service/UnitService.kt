@@ -10,6 +10,7 @@ import com.resid.manager.data.Residence
 import com.resid.manager.data.ResidenceMembers
 import com.resid.manager.data.ResidenceUnit
 import com.resid.manager.data.ResidenceUnits
+import com.resid.manager.data.Tenants
 import com.resid.manager.data.UnitStatus
 import com.resid.manager.data.convert
 import com.resid.manager.data.isManager
@@ -264,10 +265,10 @@ object UnitService {
         }
 
         if (memberId != null) {
-            val leasedUnitIds = Leases
+            val leasedUnitIds = (Leases innerJoin Tenants)
                 .select(Leases.residenceUnitId)
                 .where {
-                    (Leases.tenantId eq memberId) and
+                    (Tenants.userId eq memberId) and
                     (Leases.status eq LeaseStatus.SIGNED_ACTIVE)
                 }
                 .map { it[Leases.residenceUnitId].value }

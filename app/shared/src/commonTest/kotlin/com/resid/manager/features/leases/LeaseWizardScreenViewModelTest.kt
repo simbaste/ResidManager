@@ -10,8 +10,8 @@ import com.resid.manager.dto.LeaseStatusDto
 import com.resid.manager.dto.ResidencePhotoDto
 import com.resid.manager.dto.ResidenceUnitCreateRequest
 import com.resid.manager.dto.ResidenceUnitDto
+import com.resid.manager.dto.TenantDto
 import com.resid.manager.dto.UnitStatusDto
-import com.resid.manager.dto.UserSearchDto
 import com.resid.manager.features.leases.mvi.LeaseWizardIntent
 import com.resid.manager.features.leases.mvi.WizardStepStatus
 import com.resid.manager.features.leases.ui.components.wizard.WizardStep
@@ -21,10 +21,10 @@ import com.resid.manager.features.leases.usecase.GetAvailableUnitsUseCase
 import com.resid.manager.features.leases.usecase.InitLeaseDraftUseCase
 import com.resid.manager.features.leases.usecase.LoadLeaseDraftUseCase
 import com.resid.manager.features.leases.usecase.SaveLeaseStepUseCase
-import com.resid.manager.features.leases.usecase.SearchUsersUseCase
+import com.resid.manager.features.tenants.usecase.FetchTenantsUseCase
 import com.resid.manager.repository.LeaseRepository
 import com.resid.manager.repository.ResidenceUnitRepository
-import com.resid.manager.repository.UserRepository
+import com.resid.manager.repository.TenantRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -125,8 +125,15 @@ class LeaseWizardScreenViewModelTest {
         }
     }
 
-    private class FakeUserRepository : UserRepository {
-        override suspend fun searchUsers(token: String, query: String, residenceId: String?): Result<List<UserSearchDto>> = Result.success(emptyList())
+    private class FakeTenantRepository : TenantRepository {
+        override suspend fun fetchTenants(token: String, residenceId: String): Result<List<TenantDto>> = Result.success(emptyList())
+        override suspend fun fetchTenantById(token: String, tenantId: String): Result<TenantDto> = TODO()
+        override suspend fun createTenant(token: String, residenceId: String, request: com.resid.manager.dto.TenantCreateRequest): Result<TenantDto> = TODO()
+        override suspend fun updateTenant(token: String, tenantId: String, request: com.resid.manager.dto.TenantUpdateRequest): Result<TenantDto> = TODO()
+        override suspend fun deleteTenant(token: String, tenantId: String): Result<Unit> = TODO()
+        override suspend fun generateCode(token: String, tenantId: String): Result<com.resid.manager.dto.TenantCodeResponse> = TODO()
+        override suspend fun claimTenant(token: String, code: String): Result<com.resid.manager.dto.TenantClaimResponse> = TODO()
+        override suspend fun fetchGuarantorsByTenant(token: String, tenantId: String): Result<List<GuarantorDto>> = Result.success(emptyList())
     }
 
     private class FakeLeaseRepository(
@@ -174,7 +181,7 @@ class LeaseWizardScreenViewModelTest {
         val fakeRepo = FakeLeaseRepository(fakeLease)
         val sessionStorage = FakeSessionStorage()
         val viewModel = LeaseWizardScreenViewModel(
-            searchUsersUseCase = SearchUsersUseCase(FakeUserRepository()),
+            fetchTenantsUseCase = FetchTenantsUseCase(FakeTenantRepository()),
             fetchTenantGuarantorsUseCase = FetchTenantGuarantorsUseCase(fakeRepo),
             getAvailableUnitsUseCase = GetAvailableUnitsUseCase(FakeUnitRepository(listOf(fakeUnit))),
             initLeaseDraftUseCase = InitLeaseDraftUseCase(fakeRepo),
@@ -215,7 +222,7 @@ class LeaseWizardScreenViewModelTest {
         val fakeRepo = FakeLeaseRepository(fakeLease)
         val sessionStorage = FakeSessionStorage()
         val viewModel = LeaseWizardScreenViewModel(
-            searchUsersUseCase = SearchUsersUseCase(FakeUserRepository()),
+            fetchTenantsUseCase = FetchTenantsUseCase(FakeTenantRepository()),
             fetchTenantGuarantorsUseCase = FetchTenantGuarantorsUseCase(fakeRepo),
             getAvailableUnitsUseCase = GetAvailableUnitsUseCase(FakeUnitRepository(listOf(fakeUnit))),
             initLeaseDraftUseCase = InitLeaseDraftUseCase(fakeRepo),
@@ -235,11 +242,15 @@ class LeaseWizardScreenViewModelTest {
 
         // Submit Tenant
         viewModel.onIntent(
-            LeaseWizardIntent.SelectUser(
-                UserSearchDto(
-                    id = "user-1",
-                    name = "John Doe",
-                    email = "tenant@test.com"
+            LeaseWizardIntent.SelectTenant(
+                TenantDto(
+                    id = "tenant-1",
+                    residenceId = "res-1",
+                    firstName = "John",
+                    lastName = "Doe",
+                    email = "tenant@test.com",
+                    createdAt = "2025-01-01T00:00:00",
+                    updatedAt = "2025-01-01T00:00:00"
                 )
             )
         )
@@ -265,7 +276,7 @@ class LeaseWizardScreenViewModelTest {
         val fakeRepo = FakeLeaseRepository(fakeLease)
         val sessionStorage = FakeSessionStorage()
         val viewModel = LeaseWizardScreenViewModel(
-            searchUsersUseCase = SearchUsersUseCase(FakeUserRepository()),
+            fetchTenantsUseCase = FetchTenantsUseCase(FakeTenantRepository()),
             fetchTenantGuarantorsUseCase = FetchTenantGuarantorsUseCase(fakeRepo),
             getAvailableUnitsUseCase = GetAvailableUnitsUseCase(FakeUnitRepository(listOf(fakeUnit))),
             initLeaseDraftUseCase = InitLeaseDraftUseCase(fakeRepo),
@@ -300,7 +311,7 @@ class LeaseWizardScreenViewModelTest {
         val fakeRepo = FakeLeaseRepository(fakeLease)
         val sessionStorage = FakeSessionStorage()
         val viewModel = LeaseWizardScreenViewModel(
-            searchUsersUseCase = SearchUsersUseCase(FakeUserRepository()),
+            fetchTenantsUseCase = FetchTenantsUseCase(FakeTenantRepository()),
             fetchTenantGuarantorsUseCase = FetchTenantGuarantorsUseCase(fakeRepo),
             getAvailableUnitsUseCase = GetAvailableUnitsUseCase(FakeUnitRepository(listOf(fakeUnit))),
             initLeaseDraftUseCase = InitLeaseDraftUseCase(fakeRepo),
@@ -327,7 +338,7 @@ class LeaseWizardScreenViewModelTest {
         val sessionStorage = FakeSessionStorage()
         val fakeStorage = FakeStorageRepository()
         val viewModel = LeaseWizardScreenViewModel(
-            searchUsersUseCase = SearchUsersUseCase(FakeUserRepository()),
+            fetchTenantsUseCase = FetchTenantsUseCase(FakeTenantRepository()),
             fetchTenantGuarantorsUseCase = FetchTenantGuarantorsUseCase(fakeRepo),
             getAvailableUnitsUseCase = GetAvailableUnitsUseCase(FakeUnitRepository(listOf(fakeUnit))),
             initLeaseDraftUseCase = InitLeaseDraftUseCase(fakeRepo),
@@ -358,5 +369,63 @@ class LeaseWizardScreenViewModelTest {
         val stateAfterRemoval = viewModel.uiState.value
         assertEquals(null, stateAfterRemoval.inlineIdDocumentUrl)
         assertEquals(null, stateAfterRemoval.inlineIdDocumentName)
+    }
+
+    @Test
+    fun testGuarantorMultiplePayslipsUploadAndRemoval() = runTest {
+        val fakeRepo = FakeLeaseRepository(fakeLease)
+        val sessionStorage = FakeSessionStorage()
+        val fakeStorage = FakeStorageRepository()
+        fakeStorage.returnUrl = "https://media.residmanager.com/users/documents/payslip-1.pdf"
+
+        val viewModel = LeaseWizardScreenViewModel(
+            fetchTenantsUseCase = FetchTenantsUseCase(FakeTenantRepository()),
+            fetchTenantGuarantorsUseCase = FetchTenantGuarantorsUseCase(fakeRepo),
+            getAvailableUnitsUseCase = GetAvailableUnitsUseCase(FakeUnitRepository(listOf(fakeUnit))),
+            initLeaseDraftUseCase = InitLeaseDraftUseCase(fakeRepo),
+            saveLeaseStepUseCase = SaveLeaseStepUseCase(fakeRepo),
+            finalizeLeaseUseCase = FinalizeLeaseUseCase(fakeRepo),
+            loadLeaseDraftUseCase = LoadLeaseDraftUseCase(fakeRepo),
+            storageRepository = fakeStorage,
+            sessionStorage = sessionStorage
+        )
+
+        // Upload first payslip
+        val pdf1 = "%PDF-1.4 Payslip Jan".encodeToByteArray()
+        viewModel.onIntent(
+            LeaseWizardIntent.UploadGuarantorPayslip(
+                bytes = pdf1,
+                fileName = "bulletin_janvier.pdf",
+                mimeType = "application/pdf"
+            )
+        )
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, viewModel.uiState.value.guarantorPayslips.size)
+        assertEquals("bulletin_janvier.pdf", viewModel.uiState.value.guarantorPayslips[0].name)
+        assertEquals("https://media.residmanager.com/users/documents/payslip-1.pdf", viewModel.uiState.value.guarantorPayslips[0].url)
+
+        // Upload second payslip
+        fakeStorage.returnUrl = "https://media.residmanager.com/users/documents/payslip-2.pdf"
+        val pdf2 = "%PDF-1.4 Payslip Feb".encodeToByteArray()
+        viewModel.onIntent(
+            LeaseWizardIntent.UploadGuarantorPayslip(
+                bytes = pdf2,
+                fileName = "bulletin_fevrier.pdf",
+                mimeType = "application/pdf"
+            )
+        )
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(2, viewModel.uiState.value.guarantorPayslips.size)
+        assertEquals("bulletin_fevrier.pdf", viewModel.uiState.value.guarantorPayslips[1].name)
+        assertEquals("https://media.residmanager.com/users/documents/payslip-2.pdf", viewModel.uiState.value.guarantorPayslips[1].url)
+
+        // Remove first payslip
+        viewModel.onIntent(LeaseWizardIntent.RemoveGuarantorPayslip("https://media.residmanager.com/users/documents/payslip-1.pdf"))
+        val stateAfterRemoval = viewModel.uiState.value
+        assertEquals(1, stateAfterRemoval.guarantorPayslips.size)
+        assertEquals("bulletin_fevrier.pdf", stateAfterRemoval.guarantorPayslips[0].name)
+        assertEquals("https://media.residmanager.com/users/documents/payslip-2.pdf", stateAfterRemoval.guarantorPayslips[0].url)
     }
 }

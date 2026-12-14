@@ -12,6 +12,7 @@ import com.resid.manager.features.members.mvi.MembersUiState
 import com.resid.manager.features.members.usecase.FetchMembersUseCase
 import com.resid.manager.features.members.usecase.InviteMemberUseCase
 import com.resid.manager.features.residences.usecase.FetchResidencesUseCase
+import com.resid.manager.features.tenants.usecase.UpdateTenantUseCase
 import com.resid.manager.network.ApiClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -28,6 +29,7 @@ class MembersViewModel(
     private val fetchMembersUseCase: FetchMembersUseCase,
     private val inviteMemberUseCase: InviteMemberUseCase,
     private val fetchResidencesUseCase: FetchResidencesUseCase,
+    private val updateTenantUseCase: UpdateTenantUseCase? = null,
     private val sessionStorage: SessionStorage? = null
 ) : MviViewModel<MembersUiState, MembersIntent, MembersEffect>(MembersUiState()) {
 
@@ -88,6 +90,44 @@ class MembersViewModel(
             }
             is MembersIntent.SelectRole -> updateState { it.copy(selectedRole = intent.role) }
             is MembersIntent.SubmitInvite -> submitInvite()
+            is MembersIntent.OpenEditTenant -> updateState {
+                it.copy(
+                    selectedTenantForEdit = intent.member,
+                    editTenantErrorMessage = null
+                )
+            }
+            is MembersIntent.CloseEditTenant -> updateState {
+                it.copy(
+                    selectedTenantForEdit = null,
+                    editTenantErrorMessage = null
+                )
+            }
+            is MembersIntent.SubmitUpdateTenant -> submitUpdateTenant(intent.tenantId, intent.request)
+        }
+    }
+
+    private fun submitUpdateTenant(tenantId: String, request: com.resid.manager.dto.TenantUpdateRequest) {
+        val session = sessionStorage?.loadSession() ?: return
+        val uc = updateTenantUseCase ?: return
+        viewModelScope.launch {
+            updateState { it.copy(isUpdatingTenant = true, editTenantErrorMessage = null) }
+            uc(session.token, tenantId, request)
+                .onSuccess {
+                    updateState { it.copy(isUpdatingTenant = false, selectedTenantForEdit = null) }
+                    emitEffect(MembersEffect.ShowToast("Fiche locataire mise à jour avec succès"))
+                    val residenceId = uiState.value.activeResidence?.residenceId
+                    if (!residenceId.isNullOrBlank()) {
+                        loadMembers(residenceId)
+                    }
+                }
+                .onFailure { error ->
+                    updateState {
+                        it.copy(
+                            isUpdatingTenant = false,
+                            editTenantErrorMessage = error.message ?: "Erreur de mise à jour"
+                        )
+                    }
+                }
         }
     }
 

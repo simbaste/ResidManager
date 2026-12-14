@@ -104,8 +104,35 @@ object ResidenceUnitPhotos : UUIDTable("residence_unit_photos") {
     val updatedAt = datetime("updated_at")
 }
 
+object Tenants : UUIDTable("tenants") {
+    val residenceId = reference("residence_id", Residences, onDelete = ReferenceOption.CASCADE)
+    val userId = reference("user_id", Users, onDelete = ReferenceOption.SET_NULL).nullable()
+    val firstName = varchar("first_name", 100)
+    val lastName = varchar("last_name", 100)
+    val email = varchar("email", 255).nullable()
+    val phone = varchar("phone", 50).nullable()
+    val birthDate = date("birth_date").nullable()
+    val profession = varchar("profession", 150).nullable()
+    val idType = varchar("id_type", 50).nullable()
+    val idNumber = varchar("id_number", 100).nullable()
+    val idDocumentUrl = text("id_document_url").nullable()
+    val invitationToken = varchar("invitation_token", 255).uniqueIndex().nullable()
+    val invitedAt = datetime("invited_at").nullable()
+    val invitationExpiresAt = datetime("invitation_expires_at").nullable()
+    val linkedAt = datetime("linked_at").nullable()
+    val notes = text("notes").nullable()
+    val createdAt = datetime("created_at")
+    val updatedAt = datetime("updated_at")
+
+    init {
+        index("idx_tenants_residence_id", false, residenceId)
+        index("idx_tenants_user_id", false, userId)
+        index("idx_tenants_email", false, email)
+    }
+}
+
 object Guarantors : UUIDTable("guarantors") {
-    val tenantId = reference("tenant_id", Users, onDelete = ReferenceOption.CASCADE)
+    val tenantId = reference("tenant_id", Tenants, onDelete = ReferenceOption.CASCADE)
     val lastName = varchar("last_name", 100)
     val firstName = varchar("first_name", 100)
     val phone = varchar("phone", 50)
@@ -113,13 +140,14 @@ object Guarantors : UUIDTable("guarantors") {
     val relationship = varchar("relationship", 100).nullable()
     val jobTitle = varchar("job_title", 150).nullable()
     val employer = varchar("employer", 150).nullable()
+    val payslipUrls = text("payslip_urls").nullable()
     val createdAt = datetime("created_at")
     val updatedAt = datetime("updated_at")
 }
 
 object Leases : UUIDTable("leases") {
     val residenceUnitId = reference("residence_unit_id", ResidenceUnits, onDelete = ReferenceOption.RESTRICT)
-    val tenantId = reference("tenant_id", Users, onDelete = ReferenceOption.RESTRICT).nullable()
+    val tenantId = reference("tenant_id", Tenants, onDelete = ReferenceOption.RESTRICT).nullable()
     val guarantorId = reference("guarantor_id", Guarantors, onDelete = ReferenceOption.SET_NULL).nullable()
     val durationMonths = integer("duration_months").nullable()
     val paymentFrequencyDto = enumerationByName("payment_frequency", ENUM_NAME_COLUMN_LENGTH, PaymentFrequency::class).nullable()
@@ -345,10 +373,33 @@ class Equipment(id: EntityID<UUID>) : UUIDEntity(id) {
     var updatedAt by Equipments.updatedAt
 }
 
+class Tenant(id: EntityID<UUID>) : UUIDEntity(id) {
+    companion object : UUIDEntityClass<Tenant>(Tenants)
+
+    var residence by Residence referencedOn Tenants.residenceId
+    var user by User optionalReferencedOn Tenants.userId
+    var firstName by Tenants.firstName
+    var lastName by Tenants.lastName
+    var email by Tenants.email
+    var phone by Tenants.phone
+    var birthDate by Tenants.birthDate
+    var profession by Tenants.profession
+    var idType by Tenants.idType
+    var idNumber by Tenants.idNumber
+    var idDocumentUrl by Tenants.idDocumentUrl
+    var invitationToken by Tenants.invitationToken
+    var invitedAt by Tenants.invitedAt
+    var invitationExpiresAt by Tenants.invitationExpiresAt
+    var linkedAt by Tenants.linkedAt
+    var notes by Tenants.notes
+    var createdAt by Tenants.createdAt
+    var updatedAt by Tenants.updatedAt
+}
+
 class Guarantor(id: EntityID<UUID>) : UUIDEntity(id) {
     companion object : UUIDEntityClass<Guarantor>(Guarantors)
 
-    var tenant by User referencedOn Guarantors.tenantId
+    var tenant by Tenant referencedOn Guarantors.tenantId
     var lastName by Guarantors.lastName
     var firstName by Guarantors.firstName
     var phone by Guarantors.phone
@@ -356,6 +407,7 @@ class Guarantor(id: EntityID<UUID>) : UUIDEntity(id) {
     var relationship by Guarantors.relationship
     var jobTitle by Guarantors.jobTitle
     var employer by Guarantors.employer
+    var payslipUrls by Guarantors.payslipUrls
     var createdAt by Guarantors.createdAt
     var updatedAt by Guarantors.updatedAt
 }
@@ -364,7 +416,7 @@ class Lease(id: EntityID<UUID>) : UUIDEntity(id) {
     companion object : UUIDEntityClass<Lease>(Leases)
 
     var residenceUnit by ResidenceUnit referencedOn Leases.residenceUnitId
-    var tenant by User optionalReferencedOn Leases.tenantId
+    var tenant by Tenant optionalReferencedOn Leases.tenantId
     var guarantor by Guarantor optionalReferencedOn Leases.guarantorId
     var durationMonths by Leases.durationMonths
     var paymentFrequency by Leases.paymentFrequencyDto

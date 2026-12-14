@@ -1,6 +1,5 @@
 package com.resid.manager.service
 
-import at.favre.lib.crypto.bcrypt.BCrypt
 import com.resid.manager.data.DepositStatus
 import com.resid.manager.data.EntityType
 import com.resid.manager.data.FinancialTransaction
@@ -17,12 +16,11 @@ import com.resid.manager.data.Residence
 import com.resid.manager.data.ResidenceMembers
 import com.resid.manager.data.ResidenceUnit
 import com.resid.manager.data.ResidenceUnits
-import com.resid.manager.data.Role
+import com.resid.manager.data.Tenant
+import com.resid.manager.data.Tenants
 import com.resid.manager.data.TransactionCategory
 import com.resid.manager.data.TransactionType
 import com.resid.manager.data.UnitStatus
-import com.resid.manager.data.User
-import com.resid.manager.data.Users
 import com.resid.manager.data.convert
 import com.resid.manager.data.isManager
 import com.resid.manager.dto.GuarantorDto
@@ -35,8 +33,8 @@ import com.resid.manager.dto.LeasePaymentDto
 import com.resid.manager.dto.LeasePaymentRequest
 import com.resid.manager.dto.LeaseStatusDto
 import com.resid.manager.dto.LeaseUpdateRequest
+import com.resid.manager.dto.TenantDto
 import com.resid.manager.dto.TransactionCategoryDto
-import com.resid.manager.dto.UserDto
 import io.ktor.http.HttpStatusCode
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -44,7 +42,6 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.or
-import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
 import java.time.Clock
 import java.time.LocalDate
@@ -133,30 +130,37 @@ object LeaseService {
         when (request.step) {
             "TENANT" -> {
                 val dbTenant = if (request.tenantId != null) {
-                    User.findById(UUID.fromString(request.tenantId))
+                    Tenant.findById(UUID.fromString(request.tenantId))
                         ?: throw HttpError(HttpStatusCode.NotFound, "Locataire introuvable.")
                 } else if (request.inlineTenant != null) {
                     val t = request.inlineTenant
-                    val existingUser = User.find { Users.email eq t.email.trim().lowercase() }.firstOrNull()
-                    if (existingUser != null) {
-                        t.profession?.takeIf { it.isNotBlank() }?.let { existingUser.profession = it }
-                        t.idType?.takeIf { it.isNotBlank() }?.let { existingUser.idType = it }
-                        t.idNumber?.takeIf { it.isNotBlank() }?.let { existingUser.idNumber = it }
-                        t.idDocumentUrl?.takeIf { it.isNotBlank() }?.let { existingUser.idDocumentUrl = it }
-                        existingUser.updatedAt = now
-                        existingUser
+                    val existingTenant = Tenant.find { (Tenants.residenceId eq residenceId) and (Tenants.email eq t.email.trim().lowercase()) }.firstOrNull()
+                    if (existingTenant != null) {
+                        t.profession?.takeIf { it.isNotBlank() }?.let { existingTenant.profession = it }
+                        t.idType?.takeIf { it.isNotBlank() }?.let { existingTenant.idType = it }
+                        t.idNumber?.takeIf { it.isNotBlank() }?.let { existingTenant.idNumber = it }
+                        t.idDocumentUrl?.takeIf { it.isNotBlank() }?.let { existingTenant.idDocumentUrl = it }
+                        existingTenant.updatedAt = now
+                        existingTenant
                     } else {
-                        val hashedPwd = BCrypt.withDefaults().hashToString(12, "Test1234_".toCharArray())
-                        User.new {
+                        val dbResidence = Residence.findById(residenceId)
+                            ?: throw HttpError(HttpStatusCode.NotFound, "Résidence introuvable.")
+                        val generatedCode = TenantService.generateReadableCode()
+                        Tenant.new {
+                            this.residence = dbResidence
+                            this.user = null
                             this.firstName = t.firstName.trim()
                             this.lastName = t.lastName.trim()
-                            this.email = t.email.trim().lowercase()
-                            this.phone = t.phone?.trim()
+                            this.email = t.email.trim().lowercase().ifBlank { null }
+                            this.phone = t.phone?.trim()?.ifBlank { null }
                             this.profession = t.profession?.trim()?.ifBlank { null }
                             this.idType = t.idType?.trim()?.ifBlank { null }
                             this.idNumber = t.idNumber?.trim()?.ifBlank { null }
                             this.idDocumentUrl = t.idDocumentUrl?.trim()?.ifBlank { null }
-                            this.passwordHash = hashedPwd
+                            this.invitationToken = generatedCode
+                            this.invitedAt = now
+                            this.invitationExpiresAt = now.plusDays(30)
+                            this.linkedAt = null
                             this.createdAt = now
                             this.updatedAt = now
                         }
@@ -165,21 +169,6 @@ object LeaseService {
                     throw HttpError(HttpStatusCode.BadRequest, "Veuillez spécifier un locataire.")
                 }
                 
-                // Assure residence membership for tenant
-                val existingMember = ResidenceMembers.select(ResidenceMembers.role)
-                    .where { (ResidenceMembers.residenceId eq residenceId) and (ResidenceMembers.userId eq dbTenant.id) }
-                    .singleOrNull()
-                
-                if (existingMember == null) {
-                    ResidenceMembers.insert {
-                        it[this.userId] = dbTenant.id
-                        it[this.residenceId] = residenceId
-                        it[role] = Role.TENANT
-                        it[status] = InvitationStatus.ACCEPTED
-                        it[createdAt] = now
-                        it[updatedAt] = now
-                    }
-                }
                 dbLease.tenant = dbTenant
 
                 // If lease has no guarantor yet, check if this tenant already has a registered guarantor and auto-link it
@@ -208,6 +197,7 @@ object LeaseService {
                         this.relationship = g.relationship
                         this.jobTitle = g.jobTitle
                         this.employer = g.employer
+                        this.payslipUrls = g.payslipUrls.takeIf { it.isNotEmpty() }?.joinToString(",")
                         this.createdAt = now
                         this.updatedAt = now
                     }
@@ -414,44 +404,44 @@ object LeaseService {
 
         val duration = ChronoUnit.MONTHS.between(parsedStart, parsedEnd).toInt()
 
-        // 1. Fetch or create tenant user
+        // 1. Fetch or create tenant
         val dbTenant = if (!request.tenantId.isNullOrBlank()) {
             val tenantUuid = try {
                 UUID.fromString(request.tenantId)
             } catch (e: Exception) {
                 throw HttpError(HttpStatusCode.BadRequest, "ID locataire invalide : ${e.message}")
             }
-            User.findById(tenantUuid) ?: throw HttpError(HttpStatusCode.NotFound, "Locataire (utilisateur) introuvable.")
+            Tenant.findById(tenantUuid) ?: throw HttpError(HttpStatusCode.NotFound, "Locataire introuvable.")
         } else if (request.inlineTenant != null) {
             val inline = request.inlineTenant!!
-            val existingUser = User.find { Users.email eq inline.email }.firstOrNull()
-            if (existingUser != null) {
-                existingUser
+            val existingTenant = Tenant.find { (Tenants.residenceId eq residenceId) and (Tenants.email eq inline.email.trim().lowercase()) }.firstOrNull()
+            if (existingTenant != null) {
+                existingTenant
             } else {
-                val tempPasswordHash = BCrypt.withDefaults().hashToString(12, "Locataire123!".toCharArray())
+                val dbResidence = Residence.findById(residenceId)
+                    ?: throw HttpError(HttpStatusCode.NotFound, "Résidence introuvable.")
                 val now = LocalDateTime.now(Clock.systemUTC())
-                val newUser = User.new {
-                    email = inline.email
-                    passwordHash = tempPasswordHash
-                    firstName = inline.firstName
-                    lastName = inline.lastName
-                    birthDate = null
-                    phone = inline.phone
-                    createdAt = now
-                    updatedAt = now
+                val generatedCode = TenantService.generateReadableCode()
+                val newTenant = Tenant.new {
+                    this.residence = dbResidence
+                    this.user = null
+                    this.firstName = inline.firstName.trim()
+                    this.lastName = inline.lastName.trim()
+                    this.email = inline.email.trim().lowercase().ifBlank { null }
+                    this.phone = inline.phone?.trim()?.ifBlank { null }
+                    this.profession = inline.profession?.trim()?.ifBlank { null }
+                    this.idType = inline.idType?.trim()?.ifBlank { null }
+                    this.idNumber = inline.idNumber?.trim()?.ifBlank { null }
+                    this.idDocumentUrl = inline.idDocumentUrl?.trim()?.ifBlank { null }
+                    this.invitationToken = generatedCode
+                    this.invitedAt = now
+                    this.invitationExpiresAt = now.plusDays(30)
+                    this.linkedAt = null
+                    this.createdAt = now
+                    this.updatedAt = now
                 }
-                newUser.flush()
-
-                // Register as tenant member of this residence
-                ResidenceMembers.insert {
-                    it[userId] = newUser.id.value
-                    it[this.residenceId] = residenceId
-                    it[role] = Role.TENANT
-                    it[status] = InvitationStatus.ACCEPTED
-                    it[createdAt] = now
-                    it[updatedAt] = now
-                }
-                newUser
+                newTenant.flush()
+                newTenant
             }
         } else {
             throw HttpError(
@@ -515,6 +505,7 @@ object LeaseService {
                 this.relationship = gDto.relationship?.trim()?.takeIf { it.isNotBlank() }
                 this.jobTitle = gDto.jobTitle?.trim()?.takeIf { it.isNotBlank() }
                 this.employer = gDto.employer?.trim()?.takeIf { it.isNotBlank() }
+                this.payslipUrls = gDto.payslipUrls.takeIf { it.isNotEmpty() }?.joinToString(",")
                 this.createdAt = now
                 this.updatedAt = now
             }
@@ -604,7 +595,8 @@ object LeaseService {
                 monthlySalary = g.monthlySalary,
                 relationship = g.relationship,
                 jobTitle = g.jobTitle,
-                employer = g.employer
+                employer = g.employer,
+                payslipUrls = g.payslipUrls?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
             )
         }
 
@@ -819,7 +811,8 @@ object LeaseService {
                         monthlySalary = g.monthlySalary,
                         relationship = g.relationship,
                         jobTitle = g.jobTitle,
-                        employer = g.employer
+                        employer = g.employer,
+                        payslipUrls = g.payslipUrls?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
                     )
                 }
 
@@ -858,7 +851,8 @@ object LeaseService {
                     monthlySalary = g.monthlySalary,
                     relationship = g.relationship,
                     jobTitle = g.jobTitle,
-                    employer = g.employer
+                    employer = g.employer,
+                    payslipUrls = g.payslipUrls?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
                 )
             }
     }
@@ -1157,22 +1151,13 @@ object LeaseService {
             monthlySalary = this.monthlySalary,
             relationship = this.relationship,
             jobTitle = this.jobTitle,
-            employer = this.employer
+            employer = this.employer,
+            payslipUrls = this.payslipUrls?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
         )
     }
 
-    private fun User.toDto(): UserDto {
-        return UserDto(
-            id = this.id.value.toString(),
-            email = this.email,
-            firstName = this.firstName,
-            lastName = this.lastName,
-            phone = this.phone,
-            birthDate = this.birthDate?.toString(),
-            avatarUrl = this.avatarUrl,
-            createdAt = this.createdAt.toString(),
-            updatedAt = this.updatedAt.toString()
-        )
+    private fun Tenant.toDto(): TenantDto {
+        return this.toTenantDto()
     }
 
     private fun Lease.toDto(): LeaseDto {

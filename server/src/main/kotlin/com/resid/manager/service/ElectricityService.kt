@@ -13,6 +13,7 @@ import com.resid.manager.data.Leases
 import com.resid.manager.data.ResidenceMembers
 import com.resid.manager.data.ResidenceUnit
 import com.resid.manager.data.ResidenceUnits
+import com.resid.manager.data.Tenants
 import com.resid.manager.data.TransactionCategory
 import com.resid.manager.data.TransactionType
 import com.resid.manager.data.convert
@@ -264,9 +265,9 @@ object ElectricityService {
                 ?: throw HttpError(HttpStatusCode.NotFound, "Logement introuvable.")
 
             val resId = dbResidenceUnit.residence.id.value
-            val isTenant = Leases.select(Leases.id).where {
+            val isTenant = (Leases innerJoin Tenants).select(Leases.id).where {
                 (Leases.residenceUnitId eq residenceUnitId) and
-                (Leases.tenantId eq requesterId) and
+                (Tenants.userId eq requesterId) and
                 (Leases.status eq LeaseStatus.SIGNED_ACTIVE)
             }.count() > 0
 

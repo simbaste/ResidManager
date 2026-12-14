@@ -4,7 +4,6 @@ import com.resid.manager.dto.AppCurrency
 import com.resid.manager.dto.GuarantorDto
 import com.resid.manager.dto.LeaseDto
 import com.resid.manager.dto.ResidenceUnitDto
-import com.resid.manager.dto.UserSearchDto
 import com.resid.manager.features.leases.ui.components.wizard.WizardStep
 
 enum class WizardStepStatus {
@@ -14,6 +13,11 @@ enum class WizardStepStatus {
     UPCOMING,
     LOCKED
 }
+
+data class AttachedDocument(
+    val url: String,
+    val name: String
+)
 
 data class LeaseWizardUiState(
     val currentStep: WizardStep? = WizardStep.UNIT,
@@ -50,9 +54,10 @@ data class LeaseWizardUiState(
     val inlineIdDocumentUrl: String? = null,
     val inlineIdDocumentName: String? = null,
     val isUploadingIdDocument: Boolean = false,
-    val userQuery: String = "",
-    val userResults: List<UserSearchDto> = emptyList(),
-    val isSearchingUsers: Boolean = false,
+    val tenantQuery: String = "",
+    val availableTenants: List<com.resid.manager.dto.TenantDto> = emptyList(),
+    val filteredTenants: List<com.resid.manager.dto.TenantDto> = emptyList(),
+    val isSearchingTenants: Boolean = false,
     val inlineFirstNameError: String? = null,
     val inlineLastNameError: String? = null,
     val inlineEmailError: String? = null,
@@ -68,6 +73,8 @@ data class LeaseWizardUiState(
     val guarantorRelationship: String = "",
     val guarantorJobTitle: String = "",
     val guarantorEmployer: String = "",
+    val guarantorPayslips: List<AttachedDocument> = emptyList(),
+    val isUploadingGuarantorPayslip: Boolean = false,
     val isGuarantorSkipped: Boolean = false,
     val guarantorLastNameError: String? = null,
     val guarantorFirstNameError: String? = null,
@@ -113,8 +120,8 @@ sealed interface LeaseWizardIntent {
     data object SubmitUnitStep : LeaseWizardIntent
 
     // Step 2: Tenant Intents
-    data class SetUserQuery(val query: String) : LeaseWizardIntent
-    data class SelectUser(val user: UserSearchDto) : LeaseWizardIntent
+    data class SetTenantQuery(val query: String) : LeaseWizardIntent
+    data class SelectTenant(val tenant: com.resid.manager.dto.TenantDto) : LeaseWizardIntent
     data class ToggleInlineTenant(val isInline: Boolean) : LeaseWizardIntent
     data class SetInlineFirstName(val value: String) : LeaseWizardIntent
     data class SetInlineLastName(val value: String) : LeaseWizardIntent
@@ -151,6 +158,22 @@ sealed interface LeaseWizardIntent {
     data class SetGuarantorRelationship(val value: String) : LeaseWizardIntent
     data class SetGuarantorJobTitle(val value: String) : LeaseWizardIntent
     data class SetGuarantorEmployer(val value: String) : LeaseWizardIntent
+    data class UploadGuarantorPayslip(val bytes: ByteArray, val fileName: String, val mimeType: String) : LeaseWizardIntent {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other == null || this::class != other::class) return false
+            other as UploadGuarantorPayslip
+            return fileName == other.fileName && mimeType == other.mimeType && bytes.contentEquals(other.bytes)
+        }
+
+        override fun hashCode(): Int {
+            var result = bytes.contentHashCode()
+            result = 31 * result + fileName.hashCode()
+            result = 31 * result + mimeType.hashCode()
+            return result
+        }
+    }
+    data class RemoveGuarantorPayslip(val url: String) : LeaseWizardIntent
     data object SkipGuarantorStep : LeaseWizardIntent
     data object SubmitGuarantorStep : LeaseWizardIntent
 

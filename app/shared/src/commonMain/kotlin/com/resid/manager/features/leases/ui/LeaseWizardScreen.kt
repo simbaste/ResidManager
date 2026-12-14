@@ -353,9 +353,10 @@ fun LeaseWizardContent(
                                                 inlineIdDocumentUrl = uiState.inlineIdDocumentUrl,
                                                 inlineIdDocumentName = uiState.inlineIdDocumentName,
                                                 isUploadingIdDocument = uiState.isUploadingIdDocument,
-                                                userQuery = uiState.userQuery,
-                                                userResults = uiState.userResults,
-                                                isSearchingUsers = uiState.isSearchingUsers,
+                                                tenantQuery = uiState.tenantQuery,
+                                                availableTenants = uiState.availableTenants,
+                                                filteredTenants = uiState.filteredTenants,
+                                                isSearchingTenants = uiState.isSearchingTenants,
                                                 draftTenantId = uiState.draftTenantId,
                                                 draftTenantName = uiState.draftTenantName,
                                                 inlineFirstNameError = uiState.inlineFirstNameError,
@@ -429,16 +430,16 @@ fun LeaseWizardContent(
                                                         )
                                                     )
                                                 },
-                                                onUserQueryChanged = {
+                                                onTenantQueryChanged = {
                                                     onIntent(
-                                                        LeaseWizardIntent.SetUserQuery(
+                                                        LeaseWizardIntent.SetTenantQuery(
                                                             it
                                                         )
                                                     )
                                                 },
-                                                onUserSelected = {
+                                                onTenantSelected = {
                                                     onIntent(
-                                                        LeaseWizardIntent.SelectUser(
+                                                        LeaseWizardIntent.SelectTenant(
                                                             it
                                                         )
                                                     )
@@ -474,6 +475,8 @@ fun LeaseWizardContent(
                                                 guarantorRelationship = uiState.guarantorRelationship,
                                                 guarantorJobTitle = uiState.guarantorJobTitle,
                                                 guarantorEmployer = uiState.guarantorEmployer,
+                                                guarantorPayslips = uiState.guarantorPayslips,
+                                                isUploadingGuarantorPayslip = uiState.isUploadingGuarantorPayslip,
                                                 currencySymbol = uiState.currencySymbol,
                                                 guarantorLastNameError = uiState.guarantorLastNameError,
                                                 guarantorFirstNameError = uiState.guarantorFirstNameError,
@@ -527,6 +530,20 @@ fun LeaseWizardContent(
                                                 onGuarantorEmployerChanged = {
                                                     onIntent(
                                                         LeaseWizardIntent.SetGuarantorEmployer(it)
+                                                    )
+                                                },
+                                                onUploadGuarantorPayslip = { bytes, name, mimeType ->
+                                                    onIntent(
+                                                        LeaseWizardIntent.UploadGuarantorPayslip(
+                                                            bytes = bytes,
+                                                            fileName = name,
+                                                            mimeType = mimeType
+                                                        )
+                                                    )
+                                                },
+                                                onRemoveGuarantorPayslip = { url ->
+                                                    onIntent(
+                                                        LeaseWizardIntent.RemoveGuarantorPayslip(url)
                                                     )
                                                 },
                                                 onSkip = { onIntent(LeaseWizardIntent.SkipGuarantorStep) }

@@ -73,6 +73,7 @@ fun MembersScreen(
             onSearchQueryChange = { query -> viewModel.onIntent(MembersIntent.UpdateSearchQuery(query)) },
             onRoleSelected = { role -> viewModel.onIntent(MembersIntent.SelectRoleFilter(role)) },
             onResetFilters = { viewModel.onIntent(MembersIntent.ResetFilters) },
+            onEditTenantClick = { member -> viewModel.onIntent(MembersIntent.OpenEditTenant(member)) }
         )
     }
 
@@ -93,6 +94,18 @@ fun MembersScreen(
             onSubmit = { viewModel.onIntent(MembersIntent.SubmitInvite) },
         )
     }
+
+    uiState.selectedTenantForEdit?.let { member ->
+        com.resid.manager.features.tenants.ui.components.EditTenantDialog(
+            member = member,
+            isLoading = uiState.isUpdatingTenant,
+            errorMessage = uiState.editTenantErrorMessage,
+            onDismiss = { viewModel.onIntent(MembersIntent.CloseEditTenant) },
+            onSubmit = { tenantId, req ->
+                viewModel.onIntent(MembersIntent.SubmitUpdateTenant(tenantId, req))
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -106,6 +119,7 @@ fun MembersContent(
     onRoleSelected: (RoleDto?) -> Unit,
     onResetFilters: () -> Unit,
     modifier: Modifier = Modifier,
+    onEditTenantClick: (ResidenceMemberSummaryDto) -> Unit = {},
     forcedWindowWidthSizeClass: WindowWidthSizeClass? = null,
 ) {
     // 1. Dynamic role counts calculated from all loaded members
@@ -222,11 +236,13 @@ fun MembersContent(
                     sortBy = uiState.sortBy,
                     sortAscending = uiState.sortAscending,
                     onSortChanged = onSortChanged,
+                    onEditTenantClick = onEditTenantClick,
                     modifier = Modifier.weight(1f),
                 )
             } else {
                 MembersCardsList(
                     members = filteredSortedMembers,
+                    onEditTenantClick = onEditTenantClick,
                     modifier = Modifier.weight(1f),
                 )
             }

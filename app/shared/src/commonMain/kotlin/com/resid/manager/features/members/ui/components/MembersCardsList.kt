@@ -17,15 +17,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.PhoneDisabled
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,12 +42,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.resid.manager.dto.ResidenceMemberSummaryDto
+import com.resid.manager.dto.RoleDto
 
 @Composable
 fun MembersCardsList(
     members: List<ResidenceMemberSummaryDto>,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    onEditTenantClick: (ResidenceMemberSummaryDto) -> Unit = {}
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -53,9 +58,12 @@ fun MembersCardsList(
     ) {
         items(
             items = members,
-            key = { it.userId },
+            key = { "${it.userId}_${it.roleDto}_${it.tenantId ?: ""}" },
         ) { member ->
-            MemberCompactCard(member = member)
+            MemberCompactCard(
+                member = member,
+                onEditTenantClick = onEditTenantClick
+            )
         }
     }
 }
@@ -64,6 +72,7 @@ fun MembersCardsList(
 fun MemberCompactCard(
     member: ResidenceMemberSummaryDto,
     modifier: Modifier = Modifier,
+    onEditTenantClick: (ResidenceMemberSummaryDto) -> Unit = {}
 ) {
     val uriHandler = LocalUriHandler.current
 
@@ -110,7 +119,29 @@ fun MemberCompactCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RoleBadge(role = member.roleDto)
-                        StatusBadge(status = member.status)
+                        StatusBadge(
+                            status = member.status,
+                            isLinked = member.isLinked,
+                            isTenant = member.roleDto == RoleDto.TENANT
+                        )
+                    }
+                }
+
+                // Edit pencil button for tenants
+                if (member.roleDto == RoleDto.TENANT) {
+                    IconButton(
+                        onClick = { onEditTenantClick(member) },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Modifier le locataire",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
@@ -264,6 +295,36 @@ fun MemberCompactCard(
                                 fontSize = 10.sp,
                             )
                         }
+                    }
+                }
+
+                // Association code row for unlinked tenants
+                if (member.roleDto == RoleDto.TENANT && !member.isLinked && !member.invitationToken.isNullOrBlank()) {
+                    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f))
+                            .clickable {
+                                clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(member.invitationToken))
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Code d'association : ${member.invitationToken}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Text(
+                            text = "Copier",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }

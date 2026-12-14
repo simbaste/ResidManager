@@ -18,14 +18,11 @@ import com.resid.manager.features.leases.usecase.GetAvailableUnitsUseCase
 import com.resid.manager.features.leases.usecase.InitLeaseDraftUseCase
 import com.resid.manager.features.leases.usecase.LoadLeaseDraftUseCase
 import com.resid.manager.features.leases.usecase.SaveLeaseStepUseCase
-import com.resid.manager.features.leases.usecase.SearchUsersUseCase
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import com.resid.manager.features.tenants.usecase.FetchTenantsUseCase
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 
 class LeaseWizardScreenViewModel(
-    private val searchUsersUseCase: SearchUsersUseCase,
+    private val fetchTenantsUseCase: FetchTenantsUseCase,
     private val fetchTenantGuarantorsUseCase: FetchTenantGuarantorsUseCase,
     private val getAvailableUnitsUseCase: GetAvailableUnitsUseCase,
     private val initLeaseDraftUseCase: InitLeaseDraftUseCase,
@@ -35,8 +32,6 @@ class LeaseWizardScreenViewModel(
     private val storageRepository: com.resid.manager.repository.StorageRepository? = null,
     private val sessionStorage: SessionStorage? = null
 ) : MviViewModel<LeaseWizardUiState, LeaseWizardIntent, LeaseWizardEffect>(LeaseWizardUiState()) {
-
-    private var userSearchJob: Job? = null
 
     override fun onIntent(intent: LeaseWizardIntent) {
         when (intent) {
@@ -48,8 +43,8 @@ class LeaseWizardScreenViewModel(
             is LeaseWizardIntent.SubmitUnitStep -> submitUnitStep()
 
             // Step 2: Tenant
-            is LeaseWizardIntent.SetUserQuery -> handleUserQuery(intent.query)
-            is LeaseWizardIntent.SelectUser -> handleSelectUser(intent)
+            is LeaseWizardIntent.SetTenantQuery -> handleTenantQuery(intent.query)
+            is LeaseWizardIntent.SelectTenant -> handleSelectTenant(intent)
             is LeaseWizardIntent.ToggleInlineTenant -> updateState {
                 it.copy(
                     isInlineTenant = intent.isInline,
@@ -94,6 +89,10 @@ class LeaseWizardScreenViewModel(
             is LeaseWizardIntent.SetGuarantorRelationship -> updateState { it.copy(guarantorRelationship = intent.value) }
             is LeaseWizardIntent.SetGuarantorJobTitle -> updateState { it.copy(guarantorJobTitle = intent.value) }
             is LeaseWizardIntent.SetGuarantorEmployer -> updateState { it.copy(guarantorEmployer = intent.value) }
+            is LeaseWizardIntent.UploadGuarantorPayslip -> handleUploadGuarantorPayslip(intent)
+            is LeaseWizardIntent.RemoveGuarantorPayslip -> updateState {
+                it.copy(guarantorPayslips = it.guarantorPayslips.filterNot { doc -> doc.url == intent.url })
+            }
             is LeaseWizardIntent.SkipGuarantorStep -> skipGuarantorStep()
             is LeaseWizardIntent.SubmitGuarantorStep -> submitGuarantorStep()
 
@@ -150,6 +149,14 @@ class LeaseWizardScreenViewModel(
         if (residenceId != null) {
             viewModelScope.launch {
                 updateState { it.copy(isLoading = true, errorMessage = null) }
+                fetchTenantsUseCase(session.token, residenceId).onSuccess { tenants ->
+                    updateState { s ->
+                        s.copy(
+                            availableTenants = tenants,
+                            filteredTenants = tenants
+                        )
+                    }
+                }
                 getAvailableUnitsUseCase(session.token, residenceId)
                     .onSuccess { units ->
                         val initialUnit = units.firstOrNull { u -> u.id == initUnitId }
@@ -237,7 +244,7 @@ class LeaseWizardScreenViewModel(
                             draftTenantName = tenantFullName,
                             draftTenantEmail = tenantEmail,
                             draftTenantPhone = tenantPhone,
-                            userQuery = tenantFullName,
+                            tenantQuery = tenantFullName,
                             isInlineTenant = false,
                             draftResidenceUnitId = lease.residenceUnitId,
                             selectedUnit = unit,
@@ -351,43 +358,42 @@ class LeaseWizardScreenViewModel(
         return false
     }
 
-    private fun handleUserQuery(query: String) {
-        updateState { it.copy(userQuery = query) }
-        userSearchJob?.cancel()
-
-        if (query.trim().length < 2) {
-            updateState { it.copy(userResults = emptyList(), isSearchingUsers = false) }
-            return
-        }
-
-        val session = sessionStorage?.loadSession() ?: return
-        userSearchJob = viewModelScope.launch {
-            delay(350.milliseconds)
-            updateState { it.copy(isSearchingUsers = true) }
-            searchUsersUseCase(session.token, query.trim(), uiState.value.residenceId)
-                .onSuccess { results ->
-                    updateState { it.copy(userResults = results, isSearchingUsers = false) }
+    private fun handleTenantQuery(query: String) {
+        val trimmed = query.trim()
+        updateState { state ->
+            val filtered = if (trimmed.isBlank()) {
+                state.availableTenants
+            } else {
+                state.availableTenants.filter { t ->
+                    t.firstName.contains(trimmed, ignoreCase = true) ||
+                    t.lastName.contains(trimmed, ignoreCase = true) ||
+                    (t.email?.contains(trimmed, ignoreCase = true) == true) ||
+                    (t.phone?.contains(trimmed, ignoreCase = true) == true)
                 }
-                .onFailure {
-                    updateState { it.copy(userResults = emptyList(), isSearchingUsers = false) }
-                }
+            }
+            state.copy(
+                tenantQuery = query,
+                filteredTenants = filtered
+            )
         }
     }
 
-    private fun handleSelectUser(intent: LeaseWizardIntent.SelectUser) {
-        val user = intent.user
+    private fun handleSelectTenant(intent: LeaseWizardIntent.SelectTenant) {
+        val tenant = intent.tenant
+        val fullName = "${tenant.firstName} ${tenant.lastName}".trim()
         updateState {
             it.copy(
-                draftTenantId = user.id,
-                draftTenantName = user.name,
-                userQuery = user.name,
-                userResults = emptyList()
+                draftTenantId = tenant.id,
+                draftTenantName = fullName,
+                draftTenantEmail = tenant.email ?: "",
+                draftTenantPhone = tenant.phone ?: "",
+                tenantQuery = fullName
             )
         }
 
         val session = sessionStorage?.loadSession() ?: return
         viewModelScope.launch {
-            fetchTenantGuarantorsUseCase(session.token, user.id)
+            fetchTenantGuarantorsUseCase(session.token, tenant.id)
                 .onSuccess { guarantors ->
                     updateState { state ->
                         val firstG = guarantors.firstOrNull()
@@ -535,11 +541,67 @@ class LeaseWizardScreenViewModel(
                     guarantorMonthlySalary = guarantor.monthlySalary?.toString() ?: "",
                     guarantorRelationship = guarantor.relationship ?: "",
                     guarantorJobTitle = guarantor.jobTitle ?: "",
-                    guarantorEmployer = guarantor.employer ?: ""
+                    guarantorEmployer = guarantor.employer ?: "",
+                    guarantorPayslips = guarantor.payslipUrls.map { url ->
+                        com.resid.manager.features.leases.mvi.AttachedDocument(
+                            url = url,
+                            name = url.substringAfterLast("/")
+                        )
+                    }
                 )
             }
         } else {
-            updateState { it.copy(selectedGuarantorId = null) }
+            updateState { it.copy(selectedGuarantorId = null, guarantorPayslips = emptyList()) }
+        }
+    }
+
+    private fun handleUploadGuarantorPayslip(intent: LeaseWizardIntent.UploadGuarantorPayslip) {
+        val storage = storageRepository ?: run {
+            updateState { it.copy(errorMessage = "Service de stockage non disponible.") }
+            return
+        }
+
+        viewModelScope.launch {
+            updateState { it.copy(isUploadingGuarantorPayslip = true) }
+            val detected = com.resid.manager.util.ImageFormatDetector.detect(intent.bytes)
+            val effectiveMime = if (intent.mimeType.isNotBlank() && intent.mimeType != "application/octet-stream") {
+                intent.mimeType
+            } else {
+                detected.mimeType
+            }
+            val effectiveExt = if (intent.fileName.contains(".")) {
+                intent.fileName.substringAfterLast(".").lowercase()
+            } else {
+                detected.extension
+            }
+
+            val token = sessionStorage?.loadSession()?.token ?: ""
+            val uploadResult = storage.uploadDocumentToR2(
+                bytes = intent.bytes,
+                mimeType = effectiveMime,
+                extension = effectiveExt,
+                token = token
+            )
+
+            uploadResult.onSuccess { publicUrl ->
+                val newDoc = com.resid.manager.features.leases.mvi.AttachedDocument(
+                    url = publicUrl,
+                    name = intent.fileName
+                )
+                updateState {
+                    it.copy(
+                        guarantorPayslips = it.guarantorPayslips + newDoc,
+                        isUploadingGuarantorPayslip = false
+                    )
+                }
+            }.onFailure { error ->
+                updateState {
+                    it.copy(
+                        isUploadingGuarantorPayslip = false,
+                        errorMessage = error.message ?: "Échec du téléchargement de la fiche de paie."
+                    )
+                }
+            }
         }
     }
 
@@ -613,7 +675,8 @@ class LeaseWizardScreenViewModel(
                 monthlySalary = state.guarantorMonthlySalary.toDoubleOrNull(),
                 relationship = state.guarantorRelationship.trim().ifBlank { null },
                 jobTitle = state.guarantorJobTitle.trim().ifBlank { null },
-                employer = state.guarantorEmployer.trim().ifBlank { null }
+                employer = state.guarantorEmployer.trim().ifBlank { null },
+                payslipUrls = state.guarantorPayslips.map { it.url }
             )
             val payload = LeaseDraftStepUpdateRequest(step = "GUARANTOR", guarantor = g)
             updateState { it.copy(isGuarantorSkipped = false) }
@@ -811,7 +874,7 @@ class LeaseWizardScreenViewModel(
                             draftTenantName = tenantFullName ?: s.draftTenantName,
                             draftTenantEmail = tenantEmail ?: s.draftTenantEmail,
                             draftTenantPhone = tenantPhone ?: s.draftTenantPhone,
-                            userQuery = tenantFullName ?: s.userQuery
+                            tenantQuery = tenantFullName ?: s.tenantQuery
                         )
                         recalculateCompletionAndStatuses(updated, completed = completedStep, isSkipped = markSkipped)
                     }

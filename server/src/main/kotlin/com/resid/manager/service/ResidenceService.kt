@@ -14,17 +14,21 @@ import com.resid.manager.data.ResidenceMembers
 import com.resid.manager.data.ResidenceUnits
 import com.resid.manager.data.Residences
 import com.resid.manager.data.Role
+import com.resid.manager.data.Tenant
+import com.resid.manager.data.Tenants
 import com.resid.manager.data.Users
 import com.resid.manager.data.convert
 import com.resid.manager.data.isAdmin
 import com.resid.manager.data.isOwner
 import com.resid.manager.dto.AssociatedResidenceItem
 import com.resid.manager.dto.ElectricityStatementDto
+import com.resid.manager.dto.InvitationStatusDto
 import com.resid.manager.dto.MemberStatusUpdateRequest
 import com.resid.manager.dto.ResidenceCreateRequest
 import com.resid.manager.dto.ResidenceDirectoryDTO
 import com.resid.manager.dto.ResidenceMemberSummaryDto
 import com.resid.manager.dto.ResidenceSummaryItemDto
+import com.resid.manager.dto.RoleDto
 import io.ktor.http.HttpStatusCode
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
@@ -33,6 +37,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
@@ -532,7 +537,7 @@ object ResidenceService {
             throw HttpError(HttpStatusCode.Forbidden, "Accès interdit : vous ne faites pas partie de cette résidence.")
         }
 
-        (Users innerJoin ResidenceMembers)
+        val nonTenantMembers = (Users innerJoin ResidenceMembers)
             .select(
                 Users.id,
                 Users.firstName,
@@ -542,7 +547,7 @@ object ResidenceService {
                 ResidenceMembers.role,
                 ResidenceMembers.status
             )
-            .where { ResidenceMembers.residenceId eq residenceId }
+            .where { (ResidenceMembers.residenceId eq residenceId) and (ResidenceMembers.role neq Role.TENANT) }
             .map { row ->
                 ResidenceMemberSummaryDto(
                     userId = row[Users.id].value.toString(),
@@ -551,9 +556,29 @@ object ResidenceService {
                     email = row[Users.email],
                     phone = row[Users.phone],
                     roleDto = row[ResidenceMembers.role].convert(),
-                    status = row[ResidenceMembers.status].convert()
+                    status = row[ResidenceMembers.status].convert(),
+                    tenantId = null,
+                    isLinked = true,
+                    invitationToken = null
                 )
             }
+
+        val residenceTenants = Tenant.find { Tenants.residenceId eq residenceId }.map { t ->
+            ResidenceMemberSummaryDto(
+                userId = t.user?.id?.value?.toString() ?: t.id.value.toString(),
+                firstName = t.firstName,
+                lastName = t.lastName,
+                email = t.email ?: "",
+                phone = t.phone,
+                roleDto = RoleDto.TENANT,
+                status = if (t.user != null) InvitationStatusDto.ACCEPTED else InvitationStatusDto.INVITED,
+                tenantId = t.id.value.toString(),
+                isLinked = t.user != null,
+                invitationToken = t.invitationToken
+            )
+        }
+
+        nonTenantMembers + residenceTenants
     }
 
     suspend fun adminUpdateMemberStatus(

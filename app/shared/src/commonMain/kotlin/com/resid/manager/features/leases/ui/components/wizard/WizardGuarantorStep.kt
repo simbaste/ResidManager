@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Person
@@ -59,6 +60,8 @@ fun WizardGuarantorStep(
     guarantorRelationship: String,
     guarantorJobTitle: String,
     guarantorEmployer: String,
+    guarantorPayslips: List<com.resid.manager.features.leases.mvi.AttachedDocument> = emptyList(),
+    isUploadingGuarantorPayslip: Boolean = false,
     currencySymbol: String,
     guarantorLastNameError: String? = null,
     guarantorFirstNameError: String? = null,
@@ -72,6 +75,8 @@ fun WizardGuarantorStep(
     onGuarantorRelationshipChanged: (String) -> Unit,
     onGuarantorJobTitleChanged: (String) -> Unit,
     onGuarantorEmployerChanged: (String) -> Unit,
+    onUploadGuarantorPayslip: (ByteArray, String, String) -> Unit = { _, _, _ -> },
+    onRemoveGuarantorPayslip: (String) -> Unit = {},
     onSkip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -280,16 +285,104 @@ fun WizardGuarantorStep(
                                 singleLine = true
                             )
 
-                            OutlinedButton(
-                                onClick = { /* Upload logic */ },
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Joindre les fiches de paie")
+                            val docPickerLauncher = com.resid.manager.ui.components.rememberDocumentPickerLauncher { picked ->
+                                onUploadGuarantorPayslip(picked.bytes, picked.name, picked.mimeType)
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
+
+                            if (guarantorPayslips.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Fiches de paie & justificatifs joints (${guarantorPayslips.size}) :",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+
+                                    guarantorPayslips.forEach { doc ->
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                            )
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                val isPdf = doc.name.endsWith(".pdf", ignoreCase = true) ||
+                                                        doc.url.contains(".pdf", ignoreCase = true)
+                                                Icon(
+                                                    imageVector = Icons.Default.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = doc.name,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                    Text(
+                                                        text = if (isPdf) "Document PDF joint" else "Image justificative jointe",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                androidx.compose.material3.IconButton(
+                                                    onClick = { onRemoveGuarantorPayslip(doc.url) }
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Delete,
+                                                        contentDescription = "Supprimer cette fiche de paie"
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (isUploadingGuarantorPayslip) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Text(
+                                            text = "Téléchargement de la fiche de paie en cours...",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = { docPickerLauncher.launch() },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    enabled = !isUploadingGuarantorPayslip
+                                ) {
+                                    Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        if (guarantorPayslips.isEmpty()) "Joindre les fiches de paie (PDF ou Image)"
+                                        else "Ajouter une autre fiche de paie"
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
                         }
                     }
                 }

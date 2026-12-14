@@ -1385,7 +1385,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenantId\": \"{{test_applicantUserId}}\",\n  \"inlineTenant\": null,\n  \"residenceUnitId\": \"{{test_unitId}}\",\n  \"depositAmount\": 500000.0,\n  \"paymentFrequency\": \"MONTHLY\",\n  \"startDate\": \"2025-01-01\",\n  \"endDate\": \"2025-12-31\",\n  \"monthlyRentAtSign\": 260000.0,\n  \"advanceMonths\": 2,\n  \"advancePaymentAmount\": 520000.0\n}",
+              "raw": "{\n  \"tenantId\": null,\n  \"inlineTenant\": {\n    \"firstName\": \"Applicant\",\n    \"lastName\": \"Tenant\",\n    \"email\": \"applicant.tenant@test.com\",\n    \"phone\": \"+22501020304\"\n  },\n  \"residenceUnitId\": \"{{test_unitId}}\",\n  \"depositAmount\": 500000.0,\n  \"paymentFrequency\": \"MONTHLY\",\n  \"startDate\": \"2025-01-01\",\n  \"endDate\": \"2025-12-31\",\n  \"monthlyRentAtSign\": 260000.0,\n  \"advanceMonths\": 2,\n  \"advancePaymentAmount\": 520000.0\n}",
               "options": {
                 "raw": {
                   "language": "json"
