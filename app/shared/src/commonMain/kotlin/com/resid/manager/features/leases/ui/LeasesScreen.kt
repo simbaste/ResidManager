@@ -97,6 +97,9 @@ fun LeasesScreen(
                             onLeaseClick = { lease ->
                                 viewModel.onIntent(LeasesIntent.SelectLeaseForDetail(lease))
                                 navigator.push(LeasesNavKey.Detail(lease.id))
+                            },
+                            onEditLeaseClick = { lease ->
+                                navigator.push(LeasesNavKey.CreateLease(unitId = lease.residenceUnitId, draftLeaseId = lease.id))
                             }
                         )
                     }
@@ -178,6 +181,7 @@ fun LeasesGridContent(
     onNewLeaseClick: () -> Unit,
     onFilterSelected: (String) -> Unit,
     onLeaseClick: (LeaseDto) -> Unit,
+    onEditLeaseClick: (LeaseDto) -> Unit,
 ) {
     val filteredLeases = remember(uiState.leases, uiState.activeFilter) {
         val list = uiState.leases
@@ -249,7 +253,8 @@ fun LeasesGridContent(
                     matchedUnit = unit,
                     matchedTenant = tenants.firstOrNull(),
                     currencySymbol = currencySymbol,
-                    onClick = { onLeaseClick(lease) }
+                    onClick = { onLeaseClick(lease) },
+                    onActionClick = { onEditLeaseClick(lease) }
                 )
             }
         }
@@ -290,10 +295,11 @@ fun LeasesGridContentPreview() {
             ),
             residenceUnits = emptyList(),
             members = emptyList(),
+            isAuthorized = true,
             onNewLeaseClick = { },
             onFilterSelected = { },
             onLeaseClick = { },
-            isAuthorized = true,
+            onEditLeaseClick = { }
         )
     }
 }

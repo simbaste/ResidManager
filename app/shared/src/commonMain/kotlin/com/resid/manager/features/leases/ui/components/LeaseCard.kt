@@ -159,6 +159,7 @@ fun LeaseCard(
     matchedTenant: ResidenceMemberSummaryDto?,
     currencySymbol: String = AppCurrency.DEFAULT.symbol,
     onClick: () -> Unit,
+    onActionClick: () -> Unit = onClick,
 ) {
     val visual = getLeaseStatusVisual(lease.status)
     val unitName = matchedUnit?.name ?: "Logement ${lease.residenceUnitId.take(5)}"
@@ -500,7 +501,7 @@ fun LeaseCard(
                                     ),
                                     RoundedCornerShape(8.dp)
                                 )
-                                .clickable { onClick() }
+                                .clickable { onActionClick() }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Row(
