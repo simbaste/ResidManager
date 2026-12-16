@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
@@ -21,9 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.ui.NavDisplay
 import com.resid.manager.dto.ResidenceContext
 import com.resid.manager.dto.ResidenceMemberSummaryDto
 import com.resid.manager.dto.RoleDto
+import com.resid.manager.features.leases.ui.components.wizard.EditTenantContent
 import com.resid.manager.features.members.MembersViewModel
 import com.resid.manager.features.members.mvi.MembersIntent
 import com.resid.manager.features.members.mvi.MembersUiState
@@ -36,9 +41,13 @@ import com.resid.manager.features.members.ui.components.MembersHeader
 import com.resid.manager.features.members.ui.components.MembersSummaryBar
 import com.resid.manager.features.members.ui.components.MembersTable
 import com.resid.manager.helpers.PreviewResidenceMembersData
+import com.resid.manager.navigation.AdaptiveModalSceneStrategy
+import com.resid.manager.navigation.adaptiveModal
+import com.resid.manager.navigation.rememberNavigator
 import com.resid.manager.ui.theme.ResidTheme
 import org.koin.compose.koinInject
 
+@OptIn(ExperimentalMaterial3WindowSizeClassApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MembersScreen(
     activeResidence: ResidenceContext? = null,
@@ -46,6 +55,7 @@ fun MembersScreen(
     onCreateResidenceClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val navigator = rememberNavigator(startEntry = MembersNavKey.List)
 
     LaunchedEffect(activeResidence?.residenceId) {
         if (activeResidence != null) {
@@ -53,27 +63,88 @@ fun MembersScreen(
         }
     }
 
-    val currentResidence = uiState.activeResidence ?: activeResidence
-
-    if (currentResidence == null) {
-        MembersEmptyState(onCreateResidenceClick = onCreateResidenceClick)
-    } else if (uiState.isLoading && uiState.members.isEmpty()) {
-        Box(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+    LaunchedEffect(uiState.selectedTenantForEdit) {
+        val selected = uiState.selectedTenantForEdit
+        if (selected == null && navigator.current() is MembersNavKey.EditTenant) {
+            navigator.popBack()
         }
-    } else {
-        MembersContent(
-            uiState = uiState,
-            isAuthorized = uiState.isAuthorized,
-            onInviteClick = { viewModel.onIntent(MembersIntent.SetShowInviteDialog(true)) },
-            onSortChanged = { column -> viewModel.onIntent(MembersIntent.ChangeSort(column)) },
-            onSearchQueryChange = { query -> viewModel.onIntent(MembersIntent.UpdateSearchQuery(query)) },
-            onRoleSelected = { role -> viewModel.onIntent(MembersIntent.SelectRoleFilter(role)) },
-            onResetFilters = { viewModel.onIntent(MembersIntent.ResetFilters) },
-            onEditTenantClick = { member -> viewModel.onIntent(MembersIntent.OpenEditTenant(member)) }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val windowSizeClass = WindowSizeClass.calculateFromSize(
+            DpSize(maxWidth, maxHeight)
+        )
+        val isCompact = windowSizeClass.widthSizeClass == WindowWidthSizeClass.Compact || maxWidth < 600.dp
+
+        NavDisplay(
+            backStack = navigator.backStack(),
+            sceneStrategies = listOf(
+                remember(isCompact) {
+                    AdaptiveModalSceneStrategy(isCompact = isCompact)
+                }
+            ),
+            onBack = {
+                if (navigator.popBack()) {
+                    viewModel.onIntent(MembersIntent.CloseEditTenant)
+                }
+            },
+            entryProvider = { key: NavKey ->
+                when (key) {
+                    MembersNavKey.List -> NavEntry(key) {
+                        val currentResidence = uiState.activeResidence ?: activeResidence
+
+                        if (currentResidence == null) {
+                            MembersEmptyState(onCreateResidenceClick = onCreateResidenceClick)
+                        } else if (uiState.isLoading && uiState.members.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            }
+                        } else {
+                            MembersContent(
+                                uiState = uiState,
+                                isAuthorized = uiState.isAuthorized,
+                                onInviteClick = { viewModel.onIntent(MembersIntent.SetShowInviteDialog(true)) },
+                                onSortChanged = { column -> viewModel.onIntent(MembersIntent.ChangeSort(column)) },
+                                onSearchQueryChange = { query -> viewModel.onIntent(MembersIntent.UpdateSearchQuery(query)) },
+                                onRoleSelected = { role -> viewModel.onIntent(MembersIntent.SelectRoleFilter(role)) },
+                                onResetFilters = { viewModel.onIntent(MembersIntent.ResetFilters) },
+                                onEditTenantClick = { member ->
+                                    viewModel.onIntent(MembersIntent.OpenEditTenant(member))
+                                    navigator.push(MembersNavKey.EditTenant(member))
+                                }
+                            )
+                        }
+                    }
+
+                    is MembersNavKey.EditTenant -> NavEntry(
+                        key = key,
+                        metadata = adaptiveModal()
+                    ) {
+                        val member = key.member
+                        val tenantId = member.tenantId ?: member.userId
+                        EditTenantContent(
+                            initialFirstName = member.firstName,
+                            initialLastName = member.lastName,
+                            initialEmail = member.email,
+                            initialPhone = member.phone,
+                            isLoading = uiState.isUpdatingTenant,
+                            errorMessage = uiState.editTenantErrorMessage,
+                            onDismiss = {
+                                viewModel.onIntent(MembersIntent.CloseEditTenant)
+                                navigator.popBack()
+                            },
+                            onSubmit = { req ->
+                                viewModel.onIntent(MembersIntent.SubmitUpdateTenant(tenantId, req))
+                            }
+                        )
+                    }
+
+                    else -> NavEntry(key) {}
+                }
+            }
         )
     }
 
@@ -92,18 +163,6 @@ fun MembersScreen(
             onRoleSelected = { r -> viewModel.onIntent(MembersIntent.SelectRole(r)) },
             onDismiss = { viewModel.onIntent(MembersIntent.SetShowInviteDialog(false)) },
             onSubmit = { viewModel.onIntent(MembersIntent.SubmitInvite) },
-        )
-    }
-
-    uiState.selectedTenantForEdit?.let { member ->
-        com.resid.manager.features.tenants.ui.components.EditTenantDialog(
-            member = member,
-            isLoading = uiState.isUpdatingTenant,
-            errorMessage = uiState.editTenantErrorMessage,
-            onDismiss = { viewModel.onIntent(MembersIntent.CloseEditTenant) },
-            onSubmit = { tenantId, req ->
-                viewModel.onIntent(MembersIntent.SubmitUpdateTenant(tenantId, req))
-            }
         )
     }
 }

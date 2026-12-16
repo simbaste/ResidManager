@@ -44,6 +44,7 @@ val leasesFeatureModule = module {
             saveLeaseStepUseCase = get(),
             finalizeLeaseUseCase = get(),
             loadLeaseDraftUseCase = get(),
+            updateTenantUseCase = getOrNull(),
             storageRepository = getOrNull<com.resid.manager.repository.StorageRepository>(),
             sessionStorage = getOrNull<SessionStorage>()
         )

@@ -21,10 +21,10 @@ import com.resid.manager.features.leases.usecase.GetAvailableUnitsUseCase
 import com.resid.manager.features.leases.usecase.InitLeaseDraftUseCase
 import com.resid.manager.features.leases.usecase.LoadLeaseDraftUseCase
 import com.resid.manager.features.leases.usecase.SaveLeaseStepUseCase
-import com.resid.manager.features.tenants.usecase.FetchTenantsUseCase
 import com.resid.manager.repository.LeaseRepository
 import com.resid.manager.repository.ResidenceUnitRepository
 import com.resid.manager.repository.TenantRepository
+import com.resid.manager.usecase.FetchTenantsUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher

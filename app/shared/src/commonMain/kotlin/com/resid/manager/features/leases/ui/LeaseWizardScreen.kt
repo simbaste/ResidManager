@@ -5,6 +5,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,21 +38,30 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowSizeClass
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.ui.NavDisplay
 import com.resid.manager.features.leases.LeaseWizardScreenViewModel
 import com.resid.manager.features.leases.mvi.LeaseWizardEffect
 import com.resid.manager.features.leases.mvi.LeaseWizardIntent
 import com.resid.manager.features.leases.mvi.LeaseWizardUiState
 import com.resid.manager.features.leases.mvi.WizardStepStatus
+import com.resid.manager.features.leases.ui.components.wizard.EditTenantContent
 import com.resid.manager.features.leases.ui.components.wizard.WizardFinancialsStep
 import com.resid.manager.features.leases.ui.components.wizard.WizardGuarantorStep
 import com.resid.manager.features.leases.ui.components.wizard.WizardInventoryStep
@@ -60,9 +70,13 @@ import com.resid.manager.features.leases.ui.components.wizard.WizardStep
 import com.resid.manager.features.leases.ui.components.wizard.WizardTenantStep
 import com.resid.manager.features.leases.ui.components.wizard.WizardTimelineStep
 import com.resid.manager.features.leases.ui.components.wizard.WizardUnitStep
+import com.resid.manager.navigation.AdaptiveModalSceneStrategy
+import com.resid.manager.navigation.adaptiveModal
+import com.resid.manager.navigation.rememberNavigator
 import com.resid.manager.ui.theme.ResidTheme
 import org.koin.compose.koinInject
 
+@OptIn(ExperimentalMaterial3WindowSizeClassApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun LeaseWizardScreen(
     onNavigateBack: () -> Unit,
@@ -74,6 +88,7 @@ fun LeaseWizardScreen(
     viewModel: LeaseWizardScreenViewModel = koinInject()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val navigator = rememberNavigator(startEntry = LeaseWizardNavKey.Content)
 
     LaunchedEffect(initialResidenceUnitId, draftLeaseId, residenceId) {
         viewModel.onIntent(
@@ -91,6 +106,9 @@ fun LeaseWizardScreen(
             when (effect) {
                 is LeaseWizardEffect.NavigateBack -> onNavigateBack()
                 is LeaseWizardEffect.LeaseFinalizedSuccess -> onLeaseFinalized(effect.lease.id)
+                is LeaseWizardEffect.TenantUpdatedSuccess -> {
+                    navigator.popBack()
+                }
                 is LeaseWizardEffect.ShowToast -> {
                     // Handled if snackbar host is attached
                 }
@@ -98,13 +116,84 @@ fun LeaseWizardScreen(
         }
     }
 
-    LeaseWizardContent(
-        uiState = uiState,
-        onIntent = viewModel::onIntent,
-        onNavigateBack = onNavigateBack,
-        isStepEditable = { step -> viewModel.isStepEditable(step, uiState.leaseStatus) },
-        isStepAccessible = viewModel::isStepAccessible
-    )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val windowSizeClass = WindowSizeClass.calculateFromSize(
+            DpSize(maxWidth, maxHeight)
+        )
+        val isCompact = windowSizeClass.widthSizeClass == WindowWidthSizeClass.Compact || maxWidth < 600.dp
+
+        NavDisplay(
+            backStack = navigator.backStack(),
+            sceneStrategies = listOf(
+                remember(isCompact) {
+                    AdaptiveModalSceneStrategy(isCompact = isCompact)
+                }
+            ),
+            onBack = {
+                if (!navigator.popBack()) {
+                    onNavigateBack()
+                }
+            },
+            entryProvider = { key: NavKey ->
+                when (key) {
+                    LeaseWizardNavKey.Content -> NavEntry(key) {
+                        LeaseWizardContent(
+                            uiState = uiState,
+                            onIntent = viewModel::onIntent,
+                            onNavigateBack = onNavigateBack,
+                            isStepEditable = { step -> viewModel.isStepEditable(step, uiState.leaseStatus) },
+                            isStepAccessible = viewModel::isStepAccessible,
+                            onEditTenantClick = { tenantId ->
+                                val selectedTenant = uiState.availableTenants.firstOrNull { it.id == tenantId }
+                                val (first, last) = if (selectedTenant != null) {
+                                    selectedTenant.firstName to selectedTenant.lastName
+                                } else {
+                                    val parts = uiState.draftTenantName.split(" ", limit = 2)
+                                    parts.firstOrNull().orEmpty() to (parts.getOrNull(1).orEmpty())
+                                }
+                                val email = selectedTenant?.email ?: uiState.draftTenantEmail.ifBlank { null }
+                                val phone = selectedTenant?.phone ?: uiState.draftTenantPhone.ifBlank { null }
+
+                                viewModel.onIntent(LeaseWizardIntent.ClearTenantEditStatus)
+                                navigator.push(
+                                    LeaseWizardNavKey.EditTenant(
+                                        tenantId = tenantId,
+                                        firstName = first,
+                                        lastName = last,
+                                        email = email,
+                                        phone = phone
+                                    )
+                                )
+                            }
+                        )
+                    }
+
+                    is LeaseWizardNavKey.EditTenant -> NavEntry(
+                        key = key,
+                        metadata = adaptiveModal()
+                    ) {
+                        EditTenantContent(
+                            initialFirstName = key.firstName,
+                            initialLastName = key.lastName,
+                            initialEmail = key.email,
+                            initialPhone = key.phone,
+                            isLoading = uiState.isUpdatingTenant,
+                            errorMessage = uiState.updateTenantErrorMessage,
+                            onDismiss = {
+                                viewModel.onIntent(LeaseWizardIntent.ClearTenantEditStatus)
+                                navigator.popBack()
+                            },
+                            onSubmit = { updateReq ->
+                                viewModel.onIntent(LeaseWizardIntent.SubmitUpdateTenant(key.tenantId, updateReq))
+                            }
+                        )
+                    }
+
+                    else -> NavEntry(key) {}
+                }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,7 +203,8 @@ fun LeaseWizardContent(
     onIntent: (LeaseWizardIntent) -> Unit,
     onNavigateBack: () -> Unit,
     isStepEditable: (WizardStep) -> Boolean = { true },
-    isStepAccessible: (WizardStep) -> Boolean = { true }
+    isStepAccessible: (WizardStep) -> Boolean = { true },
+    onEditTenantClick: (String) -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -342,6 +432,7 @@ fun LeaseWizardContent(
                                         }
                                         WizardStep.TENANT -> {
                                             WizardTenantStep(
+                                                isLocked = !editable,
                                                 isInlineTenant = uiState.isInlineTenant,
                                                 inlineFirstName = uiState.inlineFirstName,
                                                 inlineLastName = uiState.inlineLastName,
@@ -443,6 +534,9 @@ fun LeaseWizardContent(
                                                             it
                                                         )
                                                     )
+                                                },
+                                                onEditTenantClick = { tenantId ->
+                                                    onEditTenantClick(tenantId)
                                                 }
                                             )
                                             if (editable) {

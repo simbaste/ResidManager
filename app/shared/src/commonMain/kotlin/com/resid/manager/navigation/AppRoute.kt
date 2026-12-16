@@ -48,6 +48,14 @@ val AppSerializersModule = SerializersModule {
         subclass(LeasesNavKey.List::class, LeasesNavKey.List.serializer())
         subclass(LeasesNavKey.Detail::class, LeasesNavKey.Detail.serializer())
         subclass(LeasesNavKey.CreateLease::class, LeasesNavKey.CreateLease.serializer())
+
+        // Feature sub-routes: LeaseWizard
+        subclass(com.resid.manager.features.leases.ui.LeaseWizardNavKey.Content::class, com.resid.manager.features.leases.ui.LeaseWizardNavKey.Content.serializer())
+        subclass(com.resid.manager.features.leases.ui.LeaseWizardNavKey.EditTenant::class, com.resid.manager.features.leases.ui.LeaseWizardNavKey.EditTenant.serializer())
+
+        // Feature sub-routes: Members
+        subclass(com.resid.manager.features.members.ui.MembersNavKey.List::class, com.resid.manager.features.members.ui.MembersNavKey.List.serializer())
+        subclass(com.resid.manager.features.members.ui.MembersNavKey.EditTenant::class, com.resid.manager.features.members.ui.MembersNavKey.EditTenant.serializer())
     }
 }
 

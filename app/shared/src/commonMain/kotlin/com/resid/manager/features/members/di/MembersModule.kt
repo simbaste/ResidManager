@@ -4,7 +4,7 @@ import com.resid.manager.SessionStorage
 import com.resid.manager.features.members.MembersViewModel
 import com.resid.manager.features.members.usecase.FetchMembersUseCase
 import com.resid.manager.features.members.usecase.InviteMemberUseCase
-import com.resid.manager.features.tenants.usecase.UpdateTenantUseCase
+import com.resid.manager.usecase.UpdateTenantUseCase
 import org.koin.dsl.module
 
 val membersFeatureModule = module {

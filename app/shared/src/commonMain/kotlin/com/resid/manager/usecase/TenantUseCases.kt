@@ -1,6 +1,5 @@
-package com.resid.manager.features.tenants.usecase
+package com.resid.manager.usecase
 
-import com.resid.manager.dto.GuarantorDto
 import com.resid.manager.dto.TenantClaimResponse
 import com.resid.manager.dto.TenantCodeResponse
 import com.resid.manager.dto.TenantCreateRequest
@@ -47,11 +46,5 @@ class GenerateTenantCodeUseCase(private val tenantRepository: TenantRepository) 
 class ClaimTenantUseCase(private val tenantRepository: TenantRepository) {
     suspend operator fun invoke(token: String, code: String): Result<TenantClaimResponse> {
         return tenantRepository.claimTenant(token, code)
-    }
-}
-
-class FetchTenantGuarantorsUseCase(private val tenantRepository: TenantRepository) {
-    suspend operator fun invoke(token: String, tenantId: String): Result<List<GuarantorDto>> {
-        return tenantRepository.fetchGuarantorsByTenant(token, tenantId)
     }
 }

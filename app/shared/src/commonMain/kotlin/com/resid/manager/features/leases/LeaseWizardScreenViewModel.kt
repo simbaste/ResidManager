@@ -18,7 +18,8 @@ import com.resid.manager.features.leases.usecase.GetAvailableUnitsUseCase
 import com.resid.manager.features.leases.usecase.InitLeaseDraftUseCase
 import com.resid.manager.features.leases.usecase.LoadLeaseDraftUseCase
 import com.resid.manager.features.leases.usecase.SaveLeaseStepUseCase
-import com.resid.manager.features.tenants.usecase.FetchTenantsUseCase
+import com.resid.manager.usecase.FetchTenantsUseCase
+import com.resid.manager.usecase.UpdateTenantUseCase
 import kotlinx.coroutines.launch
 
 class LeaseWizardScreenViewModel(
@@ -29,6 +30,7 @@ class LeaseWizardScreenViewModel(
     private val saveLeaseStepUseCase: SaveLeaseStepUseCase,
     private val finalizeLeaseUseCase: FinalizeLeaseUseCase,
     private val loadLeaseDraftUseCase: LoadLeaseDraftUseCase,
+    private val updateTenantUseCase: UpdateTenantUseCase? = null,
     private val storageRepository: com.resid.manager.repository.StorageRepository? = null,
     private val sessionStorage: SessionStorage? = null
 ) : MviViewModel<LeaseWizardUiState, LeaseWizardIntent, LeaseWizardEffect>(LeaseWizardUiState()) {
@@ -117,6 +119,12 @@ class LeaseWizardScreenViewModel(
             is LeaseWizardIntent.FinalizeSignature -> finalizeSignature()
 
             is LeaseWizardIntent.DismissError -> updateState { it.copy(errorMessage = null) }
+
+            // Tenant Edit
+            is LeaseWizardIntent.SubmitUpdateTenant -> handleSubmitUpdateTenant(intent.tenantId, intent.request)
+            is LeaseWizardIntent.ClearTenantEditStatus -> updateState {
+                it.copy(isUpdatingTenant = false, updateTenantErrorMessage = null)
+            }
         }
     }
 
@@ -408,6 +416,41 @@ class LeaseWizardScreenViewModel(
                             guarantorRelationship = firstG?.relationship ?: "",
                             guarantorJobTitle = firstG?.jobTitle ?: "",
                             guarantorEmployer = firstG?.employer ?: ""
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun handleSubmitUpdateTenant(tenantId: String, request: com.resid.manager.dto.TenantUpdateRequest) {
+        val uc = updateTenantUseCase ?: return
+        val session = sessionStorage?.loadSession() ?: return
+        viewModelScope.launch {
+            updateState { it.copy(isUpdatingTenant = true, updateTenantErrorMessage = null) }
+            uc(session.token, tenantId, request)
+                .onSuccess { updated ->
+                    val fullName = "${updated.firstName} ${updated.lastName}".trim()
+                    updateState { s ->
+                        val updatedAvailable = s.availableTenants.map { if (it.id == updated.id) updated else it }
+                        val updatedFiltered = s.filteredTenants.map { if (it.id == updated.id) updated else it }
+                        s.copy(
+                            isUpdatingTenant = false,
+                            updateTenantErrorMessage = null,
+                            availableTenants = updatedAvailable,
+                            filteredTenants = updatedFiltered,
+                            draftTenantName = if (s.draftTenantId == updated.id) fullName else s.draftTenantName,
+                            draftTenantEmail = if (s.draftTenantId == updated.id) (updated.email ?: "") else s.draftTenantEmail,
+                            draftTenantPhone = if (s.draftTenantId == updated.id) (updated.phone ?: "") else s.draftTenantPhone,
+                            tenantQuery = if (s.draftTenantId == updated.id) fullName else s.tenantQuery
+                        )
+                    }
+                    emitEffect(LeaseWizardEffect.TenantUpdatedSuccess)
+                }
+                .onFailure { error ->
+                    updateState {
+                        it.copy(
+                            isUpdatingTenant = false,
+                            updateTenantErrorMessage = error.message ?: "Erreur lors de la mise à jour du locataire."
                         )
                     }
                 }

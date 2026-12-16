@@ -81,14 +81,13 @@ val repositoryModule = module {
 
 val useCaseModule = module {
     single { SearchResidencesUseCase(get()) }
-    single { com.resid.manager.features.tenants.usecase.FetchTenantsUseCase(get()) }
-    single { com.resid.manager.features.tenants.usecase.FetchTenantByIdUseCase(get()) }
-    single { com.resid.manager.features.tenants.usecase.CreateTenantUseCase(get()) }
-    single { com.resid.manager.features.tenants.usecase.UpdateTenantUseCase(get()) }
-    single { com.resid.manager.features.tenants.usecase.DeleteTenantUseCase(get()) }
-    single { com.resid.manager.features.tenants.usecase.GenerateTenantCodeUseCase(get()) }
-    single { com.resid.manager.features.tenants.usecase.ClaimTenantUseCase(get()) }
-    single { com.resid.manager.features.tenants.usecase.FetchTenantGuarantorsUseCase(get()) }
+    single { com.resid.manager.usecase.FetchTenantsUseCase(get()) }
+    single { com.resid.manager.usecase.FetchTenantByIdUseCase(get()) }
+    single { com.resid.manager.usecase.CreateTenantUseCase(get()) }
+    single { com.resid.manager.usecase.UpdateTenantUseCase(get()) }
+    single { com.resid.manager.usecase.DeleteTenantUseCase(get()) }
+    single { com.resid.manager.usecase.GenerateTenantCodeUseCase(get()) }
+    single { com.resid.manager.usecase.ClaimTenantUseCase(get()) }
 }
 
 val sessionStorageModule = module {

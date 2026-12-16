@@ -12,8 +12,8 @@ import com.resid.manager.features.members.mvi.MembersUiState
 import com.resid.manager.features.members.usecase.FetchMembersUseCase
 import com.resid.manager.features.members.usecase.InviteMemberUseCase
 import com.resid.manager.features.residences.usecase.FetchResidencesUseCase
-import com.resid.manager.features.tenants.usecase.UpdateTenantUseCase
 import com.resid.manager.network.ApiClient
+import com.resid.manager.usecase.UpdateTenantUseCase
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header

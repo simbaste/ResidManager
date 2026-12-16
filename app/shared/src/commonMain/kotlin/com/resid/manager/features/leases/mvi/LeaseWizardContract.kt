@@ -58,6 +58,8 @@ data class LeaseWizardUiState(
     val availableTenants: List<com.resid.manager.dto.TenantDto> = emptyList(),
     val filteredTenants: List<com.resid.manager.dto.TenantDto> = emptyList(),
     val isSearchingTenants: Boolean = false,
+    val isUpdatingTenant: Boolean = false,
+    val updateTenantErrorMessage: String? = null,
     val inlineFirstNameError: String? = null,
     val inlineLastNameError: String? = null,
     val inlineEmailError: String? = null,
@@ -198,10 +200,15 @@ sealed interface LeaseWizardIntent {
     data object FinalizeSignature : LeaseWizardIntent
 
     data object DismissError : LeaseWizardIntent
+
+    // Tenant Edit Intents
+    data class SubmitUpdateTenant(val tenantId: String, val request: com.resid.manager.dto.TenantUpdateRequest) : LeaseWizardIntent
+    data object ClearTenantEditStatus : LeaseWizardIntent
 }
 
 sealed interface LeaseWizardEffect {
     data object NavigateBack : LeaseWizardEffect
     data class LeaseFinalizedSuccess(val lease: LeaseDto) : LeaseWizardEffect
     data class ShowToast(val message: String) : LeaseWizardEffect
+    data object TenantUpdatedSuccess : LeaseWizardEffect
 }
