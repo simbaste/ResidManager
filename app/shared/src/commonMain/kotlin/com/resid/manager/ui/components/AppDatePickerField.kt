@@ -16,8 +16,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
@@ -61,7 +63,9 @@ fun AppDatePickerField(
     placeholder: String = if (mode == DatePickerMode.SINGLE) "AAAA-MM-JJ" else "Du AAAA-MM-JJ au AAAA-MM-JJ",
     yearRange: IntRange = if (mode == DatePickerMode.SINGLE) 1920..2035 else 2020..2035,
     isError: Boolean = false,
-    errorMessage: String? = null
+    errorMessage: String? = null,
+    showInternalLabel: Boolean = true,
+    colors: TextFieldColors? = null
 ) {
     var showDialog by remember { mutableStateOf(false) }
 
@@ -83,10 +87,11 @@ fun AppDatePickerField(
             value = displayText,
             onValueChange = {},
             readOnly = true,
-            label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+            label = if (showInternalLabel) { { Text(label, style = MaterialTheme.typography.labelMedium) } } else null,
             placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium) },
             textStyle = MaterialTheme.typography.bodyMedium,
             isError = isError,
+            colors = colors ?: OutlinedTextFieldDefaults.colors(),
             supportingText = if (isError && errorMessage != null) {
                 { Text(errorMessage, color = MaterialTheme.colorScheme.error) }
             } else null,

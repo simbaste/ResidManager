@@ -198,11 +198,12 @@ fun LeasesGridContent(
             else -> list.sortedBy {
                 when (it.status) {
                     LeaseStatusDto.DRAFT -> 0
-                    LeaseStatusDto.SIGNED_ACTIVE -> 1
+                    LeaseStatusDto.PENDING_SIGNATURE -> 1
                     LeaseStatusDto.PENDING_PAYMENT -> 2
                     LeaseStatusDto.DOWN_PAYMENT_PAID -> 3
-                    LeaseStatusDto.PARTIALLY_PAID -> 4
-                    else -> 5
+                    LeaseStatusDto.SIGNED_ACTIVE -> 4
+                    LeaseStatusDto.PARTIALLY_PAID -> 5
+                    else -> 6
                 }
             }
         }

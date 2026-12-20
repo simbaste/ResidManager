@@ -21,15 +21,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -752,18 +755,58 @@ fun LeaseWizardContent(
                                             )
                                             if (editable) {
                                                 Spacer(modifier = Modifier.height(16.dp))
-                                                Button(
-                                                    onClick = { onIntent(LeaseWizardIntent.SubmitTimelineStep) },
-                                                    enabled = !uiState.isSavingStep,
-                                                    modifier = Modifier.align(Alignment.End)
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                                Spacer(modifier = Modifier.height(16.dp))
+
+                                                val hasValidDates = uiState.draftStartDate.isNotBlank() && uiState.draftEndDate.isNotBlank() && uiState.draftEndDate > uiState.draftStartDate
+
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    if (uiState.isSavingStep) {
-                                                        CircularProgressIndicator(
-                                                            modifier = Modifier.size(16.dp),
-                                                            color = MaterialTheme.colorScheme.onPrimary
-                                                        )
+                                                    if (hasValidDates) {
+                                                        val startFormatted = com.resid.manager.features.leases.ui.components.wizard.formatIsoToDisplayDate(uiState.draftStartDate)
+                                                        val endFormatted = com.resid.manager.features.leases.ui.components.wizard.formatIsoToDisplayDate(uiState.draftEndDate)
+                                                        val durationLabel = com.resid.manager.features.leases.ui.components.wizard.formatDurationLabel(uiState.draftStartDate, uiState.draftEndDate)
+
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.CalendarToday,
+                                                                contentDescription = null,
+                                                                tint = Color(0xFF006948),
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                            Text(
+                                                                text = "Période : $startFormatted → $endFormatted ($durationLabel)",
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                fontWeight = FontWeight.Medium,
+                                                                color = MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                        }
                                                     } else {
-                                                        Text("Valider & Continuer")
+                                                        Spacer(modifier = Modifier.weight(1f))
+                                                    }
+
+                                                    Button(
+                                                        onClick = { onIntent(LeaseWizardIntent.SubmitTimelineStep) },
+                                                        enabled = !uiState.isSavingStep && hasValidDates,
+                                                        colors = ButtonDefaults.buttonColors(
+                                                            containerColor = Color(0xFF006948),
+                                                            contentColor = Color.White
+                                                        )
+                                                    ) {
+                                                        if (uiState.isSavingStep) {
+                                                            CircularProgressIndicator(
+                                                                modifier = Modifier.size(16.dp),
+                                                                color = MaterialTheme.colorScheme.onPrimary
+                                                            )
+                                                        } else {
+                                                            Text("Valider & Continuer")
+                                                        }
                                                     }
                                                 }
                                             }
