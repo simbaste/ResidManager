@@ -68,4 +68,34 @@ class WizardFinancialsStepSemanticTest {
         // Verify error message is displayed
         composeTestRule.onNodeWithText("L'acompte ne peut pas excéder le montant total requis", substring = true).assertExists()
     }
+
+    @Test
+    fun wizardFinancialsStep_rendersLifeCycleCalculatorCardWithTargetState() {
+        val unit = com.resid.manager.helpers.PreviewResidenceUnits.unitB2
+
+        composeTestRule.setContent {
+            WizardFinancialsStep(
+                selectedResidenceUnit = unit,
+                draftDepositAmount = "1500.0",
+                draftPaymentFrequency = "MONTHLY",
+                draftAdvanceMonths = "1",
+                draftAdvancePaymentAmount = "0.0",
+                draftPaymentMethod = "CASH",
+                currencySymbol = "€",
+                onDepositAmountChanged = {},
+                onPaymentFrequencyChanged = {},
+                onAdvanceMonthsChanged = {},
+                onAdvancePaymentAmountChanged = {},
+                onPaymentMethodChanged = {}
+            )
+        }
+
+        // Verify modern Card elements from mobile mockup
+        composeTestRule.onNodeWithText("Calculateur de Cycle de Vie").assertExists()
+        composeTestRule.onNodeWithText("État cible du bail").assertExists()
+        composeTestRule.onNodeWithText("Attente de paiement").assertExists()
+        composeTestRule.onNodeWithText("Total requis").assertExists()
+        composeTestRule.onNodeWithText("Caution + 1er loyer").assertExists()
+        composeTestRule.onNodeWithText("RESTE À PAYER").assertExists()
+    }
 }

@@ -1,31 +1,45 @@
 package com.resid.manager.features.leases.ui.components.wizard
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.resid.manager.dto.AppCurrency
 import com.resid.manager.dto.ResidenceUnitDto
 import com.resid.manager.helpers.PreviewResidenceUnits
@@ -167,72 +181,240 @@ fun WizardFinancialsStep(
         }
 
         if (selectedResidenceUnit != null) {
-            val remainingToPay = totalRequiredToPay - acompteVal
+            val remainingToPay = (totalRequiredToPay - acompteVal).coerceAtLeast(0.0)
 
-            val (probadgeBg, probadgeColor, probadgeText) = when {
-                acompteVal <= 0.0 -> Triple(Color(0xFFFDE8E8), Color(0xFFBA1A1A), "[État cible : (Attente de paiement)]")
-                acompteVal < totalRequiredToPay -> Triple(Color(0xFFFEF3C7), Color(0xFFD97706), "[État cible : (Paiement Partiel)]")
-                else -> Triple(Color(0xFFE0E7FF), Color(0xFF1E3A8A), "[État cible : (Solder / Prêt à signer)]")
+            val (badgeBg, badgeColor, badgeText) = when {
+                acompteVal <= 0.0 -> Triple(Color(0xFFFDE8E8), Color(0xFFBA1A1A), "Attente de paiement")
+                acompteVal < totalRequiredToPay -> Triple(Color(0xFFFEF3C7), Color(0xFFD97706), "Paiement Partiel")
+                else -> Triple(Color(0xFFE0E7FF), Color(0xFF1E3A8A), "Solder / Prêt à signer")
             }
 
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                modifier = Modifier.padding(top = 8.dp).fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            fun formatEuro(amount: Double): String {
+                val absAmount = kotlin.math.abs(amount)
+                val integerPart = absAmount.toLong()
+                val decimalPart = ((absAmount - integerPart) * 100).toLong()
+                val intStr = integerPart.toString()
+                val formattedInt = buildString {
+                    if (amount < 0) append('-')
+                    val length = intStr.length
+                    for (i in 0 until length) {
+                        append(intStr[i])
+                        val remaining = length - 1 - i
+                        if (remaining > 0 && remaining % 3 == 0) append('\u00A0') // Espace insécable
+                    }
+                }
+                val decStr = decimalPart.toString().padStart(2, '0')
+                return "$formattedInt,$decStr\u00A0$currencySymbol" // Devise insécable
+            }
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                val cardWidth = maxWidth
+                val isVeryCompact = cardWidth < 360.dp
+                val isCompact = cardWidth < 420.dp
+
+                // Adaptive typography sizing
+                val headerTitleSize = if (isVeryCompact) 14.sp else 16.sp
+                val detailLabelSize = if (isVeryCompact) 12.sp else 14.sp
+                val detailValueSize = if (isVeryCompact) 12.sp else 14.sp
+                val totalLabelSize = if (isVeryCompact) 14.sp else 16.sp
+                val totalValueSize = if (isVeryCompact) 17.sp else 20.sp
+                val remainingLabelSize = if (isVeryCompact) 12.sp else 14.sp
+                val remainingValueSize = if (isVeryCompact) 16.sp else 20.sp
+                val cardPadding = if (isVeryCompact) 12.dp else 16.dp
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(if (isVeryCompact) 10.dp else 12.dp)
                     ) {
-                        Text("Calculateur de Cycle de Vie :", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = probadgeBg),
-                            shape = RoundedCornerShape(4.dp),
-                            border = BorderStroke(1.dp, probadgeColor.copy(alpha = 0.2f))
+                        // Header: Title with table chart icon
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(text = probadgeText, style = MaterialTheme.typography.bodySmall, color = probadgeColor, modifier = Modifier.padding(6.dp))
+                            Icon(
+                                imageVector = Icons.Outlined.TableChart,
+                                contentDescription = null,
+                                tint = Color(0xFF006948),
+                                modifier = Modifier.size(if (isVeryCompact) 16.dp else 18.dp)
+                            )
+                            Text(
+                                text = "Calculateur de Cycle de Vie",
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = headerTitleSize),
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF006948)
+                            )
                         }
-                    }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        // Target state row with pill badge
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "État cible du bail",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = detailLabelSize),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f, fill = false),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                color = badgeBg,
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.25f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(
+                                        horizontal = if (isVeryCompact) 8.dp else 10.dp,
+                                        vertical = if (isVeryCompact) 3.dp else 4.dp
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(badgeColor)
+                                    )
+                                    Text(
+                                        text = badgeText,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = if (isVeryCompact) 10.sp else 11.sp
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = badgeColor,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Loyer mensuel :", style = MaterialTheme.typography.bodyMedium)
-                        Text("$rent $currencySymbol", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Charges fixes d'entretien :", style = MaterialTheme.typography.bodyMedium)
-                        Text("$charges $currencySymbol", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Dépôt de garantie (Caution) :", style = MaterialTheme.typography.bodyMedium)
-                        Text("$deposit $currencySymbol", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            text = if (!isAnnual) "Premier loyer échu (1 mois) :" else "Versement d'avance échu ($months mois) :",
-                            style = MaterialTheme.typography.bodyMedium
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+
+                        // Detail rows with guaranteed non-overlapping flexible layouts
+                        @Composable
+                        fun DetailRow(label: String, value: String) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = detailLabelSize),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = value,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = detailValueSize),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        DetailRow("Loyer mensuel :", formatEuro(rent))
+                        DetailRow("Charges fixes d'entretien :", formatEuro(charges))
+                        DetailRow("Dépôt de garantie (Caution) :", formatEuro(deposit))
+                        DetailRow(
+                            if (!isAnnual) "Premier loyer échu (1 mois) :" else "Versement d'avance échu ($months mois) :",
+                            formatEuro(firstRent)
                         )
-                        Text("$firstRent $currencySymbol", style = MaterialTheme.typography.bodyMedium)
-                    }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("TOTAL REQUIS (Caution + Loyers) :", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                        Text("$totalRequiredToPay $currencySymbol", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Acompte versé :", style = MaterialTheme.typography.bodyMedium)
-                        Text("$acompteVal $currencySymbol", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("RESTE À PAYER :", style = MaterialTheme.typography.titleMedium, color = if (remainingToPay > 0.0) Color(0xFFBA1A1A) else Color(0xFF006948))
-                        Text("${if (remainingToPay > 0.0) remainingToPay else 0.0} $currencySymbol", style = MaterialTheme.typography.titleMedium, color = if (remainingToPay > 0.0) Color(0xFFBA1A1A) else Color(0xFF006948))
+                        // Total requis
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                Text(
+                                    text = "Total requis",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = totalLabelSize),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "Caution + 1er loyer",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = if (isVeryCompact) 10.sp else 12.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = formatEuro(totalRequiredToPay),
+                                style = MaterialTheme.typography.titleLarge.copy(fontSize = totalValueSize),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+
+                        // Acompte versé
+                        DetailRow("Acompte versé", formatEuro(acompteVal))
+
+                        // Encadré Reste à payer
+                        val remainingBg = if (remainingToPay > 0.0) Color(0xFFFDE8E8) else Color(0xFFE8F5E9)
+                        val remainingTextColor = if (remainingToPay > 0.0) Color(0xFFBA1A1A) else Color(0xFF006948)
+
+                        Surface(
+                            color = remainingBg,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, remainingTextColor.copy(alpha = 0.2f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = if (isVeryCompact) 12.dp else 16.dp,
+                                        vertical = if (isVeryCompact) 10.dp else 14.dp
+                                    ),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "RESTE À PAYER",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = remainingLabelSize),
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    maxLines = 1
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = formatEuro(remainingToPay),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontSize = remainingValueSize),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
                 }
             }
