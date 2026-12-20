@@ -103,20 +103,34 @@ fun WizardFinancialsStep(
             )
         }
 
+        val deposit = draftDepositAmount.toDoubleOrNull() ?: 0.0
+        val acompteVal = draftAdvancePaymentAmount.toDoubleOrNull() ?: 0.0
+
+        val rent = selectedResidenceUnit?.nominalRent ?: 0.0
+        val charges = selectedResidenceUnit?.serviceCharges ?: 0.0
+        val months = if (isAnnual) (draftAdvanceMonths.toIntOrNull() ?: 12) else 1
+        val firstRent = months * (rent + charges)
+        val totalRequiredToPay = deposit + firstRent
+
+        val isAdvanceExceedingTotal = selectedResidenceUnit != null && totalRequiredToPay > 0.0 && acompteVal > totalRequiredToPay
+        val isAdvanceNegative = (draftAdvancePaymentAmount.toDoubleOrNull() ?: 0.0) < 0.0
+
         AmountTextField(
             value = draftAdvancePaymentAmount,
             onValueChange = onAdvancePaymentAmountChanged,
             label = "Montant de l'acompte immédiat versé ($currencySymbol)",
             currencySymbol = currencySymbol,
             placeholder = "0.0",
-            isError = (draftAdvancePaymentAmount.toDoubleOrNull() ?: 0.0) < 0.0,
+            isError = isAdvanceNegative || isAdvanceExceedingTotal,
+            errorMessage = when {
+                isAdvanceNegative -> "Le montant de l'acompte ne peut pas être négatif."
+                isAdvanceExceedingTotal -> "L'acompte ne peut pas excéder le montant total requis ($totalRequiredToPay $currencySymbol)."
+                else -> null
+            },
             imeAction = ImeAction.Done,
             onImeAction = { focusManager.clearFocus() },
             modifier = Modifier.fillMaxWidth()
         )
-
-        val deposit = draftDepositAmount.toDoubleOrNull() ?: 0.0
-        val acompteVal = draftAdvancePaymentAmount.toDoubleOrNull() ?: 0.0
 
         if (acompteVal > 0.0) {
             Spacer(modifier = Modifier.height(4.dp))
@@ -153,13 +167,6 @@ fun WizardFinancialsStep(
         }
 
         if (selectedResidenceUnit != null) {
-            val rent = selectedResidenceUnit.nominalRent
-            val charges = selectedResidenceUnit.serviceCharges
-
-            val months = if (isAnnual) (draftAdvanceMonths.toIntOrNull() ?: 12) else 1
-            val firstRent = months * (rent + charges)
-
-            val totalRequiredToPay = deposit + firstRent
             val remainingToPay = totalRequiredToPay - acompteVal
 
             val (probadgeBg, probadgeColor, probadgeText) = when {

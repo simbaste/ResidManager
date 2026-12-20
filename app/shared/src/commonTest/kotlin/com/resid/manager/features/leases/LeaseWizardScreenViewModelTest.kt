@@ -10,7 +10,11 @@ import com.resid.manager.dto.LeaseStatusDto
 import com.resid.manager.dto.ResidencePhotoDto
 import com.resid.manager.dto.ResidenceUnitCreateRequest
 import com.resid.manager.dto.ResidenceUnitDto
+import com.resid.manager.dto.TenantClaimResponse
+import com.resid.manager.dto.TenantCodeResponse
+import com.resid.manager.dto.TenantCreateRequest
 import com.resid.manager.dto.TenantDto
+import com.resid.manager.dto.TenantUpdateRequest
 import com.resid.manager.dto.UnitStatusDto
 import com.resid.manager.features.leases.mvi.LeaseWizardIntent
 import com.resid.manager.features.leases.mvi.WizardStepStatus
@@ -23,6 +27,7 @@ import com.resid.manager.features.leases.usecase.LoadLeaseDraftUseCase
 import com.resid.manager.features.leases.usecase.SaveLeaseStepUseCase
 import com.resid.manager.repository.LeaseRepository
 import com.resid.manager.repository.ResidenceUnitRepository
+import com.resid.manager.repository.StorageRepository
 import com.resid.manager.repository.TenantRepository
 import com.resid.manager.usecase.FetchTenantsUseCase
 import kotlinx.coroutines.Dispatchers
@@ -110,7 +115,7 @@ class LeaseWizardScreenViewModelTest {
         override suspend fun updateUnitPhotos(token: String, residenceId: String, unitId: String, photos: List<ResidencePhotoDto>): Result<List<ResidencePhotoDto>> = TODO()
     }
 
-    private class FakeStorageRepository : com.resid.manager.repository.StorageRepository {
+    private class FakeStorageRepository : StorageRepository {
         var lastUploadedBytes: ByteArray? = null
         var lastMimeType: String? = null
         var returnUrl: String = "https://media.residmanager.com/users/documents/test-doc.pdf"
@@ -128,11 +133,11 @@ class LeaseWizardScreenViewModelTest {
     private class FakeTenantRepository : TenantRepository {
         override suspend fun fetchTenants(token: String, residenceId: String): Result<List<TenantDto>> = Result.success(emptyList())
         override suspend fun fetchTenantById(token: String, tenantId: String): Result<TenantDto> = TODO()
-        override suspend fun createTenant(token: String, residenceId: String, request: com.resid.manager.dto.TenantCreateRequest): Result<TenantDto> = TODO()
-        override suspend fun updateTenant(token: String, tenantId: String, request: com.resid.manager.dto.TenantUpdateRequest): Result<TenantDto> = TODO()
+        override suspend fun createTenant(token: String, residenceId: String, request: TenantCreateRequest): Result<TenantDto> = TODO()
+        override suspend fun updateTenant(token: String, tenantId: String, request: TenantUpdateRequest): Result<TenantDto> = TODO()
         override suspend fun deleteTenant(token: String, tenantId: String): Result<Unit> = TODO()
-        override suspend fun generateCode(token: String, tenantId: String): Result<com.resid.manager.dto.TenantCodeResponse> = TODO()
-        override suspend fun claimTenant(token: String, code: String): Result<com.resid.manager.dto.TenantClaimResponse> = TODO()
+        override suspend fun generateCode(token: String, tenantId: String): Result<TenantCodeResponse> = TODO()
+        override suspend fun claimTenant(token: String, code: String): Result<TenantClaimResponse> = TODO()
         override suspend fun fetchGuarantorsByTenant(token: String, tenantId: String): Result<List<GuarantorDto>> = Result.success(emptyList())
     }
 
@@ -269,6 +274,42 @@ class LeaseWizardScreenViewModelTest {
 
         assertTrue(WizardStep.FINANCIALS in viewModel.uiState.value.savedSteps)
         assertEquals(WizardStepStatus.COMPLETED, viewModel.uiState.value.stepStatuses[WizardStep.FINANCIALS])
+    }
+
+    @Test
+    fun testFinancialsCannotBeSubmittedIfAdvancePaymentExceedsTotal() = runTest {
+        val fakeRepo = FakeLeaseRepository(fakeLease)
+        val sessionStorage = FakeSessionStorage()
+        val viewModel = LeaseWizardScreenViewModel(
+            fetchTenantsUseCase = FetchTenantsUseCase(FakeTenantRepository()),
+            fetchTenantGuarantorsUseCase = FetchTenantGuarantorsUseCase(fakeRepo),
+            getAvailableUnitsUseCase = GetAvailableUnitsUseCase(FakeUnitRepository(listOf(fakeUnit))),
+            initLeaseDraftUseCase = InitLeaseDraftUseCase(fakeRepo),
+            saveLeaseStepUseCase = SaveLeaseStepUseCase(fakeRepo),
+            finalizeLeaseUseCase = FinalizeLeaseUseCase(fakeRepo),
+            loadLeaseDraftUseCase = LoadLeaseDraftUseCase(fakeRepo),
+            sessionStorage = sessionStorage
+        )
+
+        viewModel.onIntent(
+            LeaseWizardIntent.Initialize(
+                initialResidenceUnitId = "unit-1",
+                residenceId = "res-1"
+            )
+        )
+        advanceUntilIdle()
+
+        // Set excessive advance payment amount
+        viewModel.onIntent(LeaseWizardIntent.SetDepositAmount("100000.0"))
+        viewModel.onIntent(LeaseWizardIntent.SetAdvancePaymentAmount("9999999.0"))
+        viewModel.onIntent(LeaseWizardIntent.SubmitFinancialsStep)
+        advanceUntilIdle()
+
+        assertFalse(WizardStep.FINANCIALS in viewModel.uiState.value.savedSteps)
+        assertEquals(
+            true,
+            viewModel.uiState.value.errorMessage?.contains("ne peut pas excéder le total requis")
+        )
     }
 
     @Test

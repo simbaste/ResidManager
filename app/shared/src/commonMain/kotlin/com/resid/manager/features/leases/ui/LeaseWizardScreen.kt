@@ -704,10 +704,20 @@ fun LeaseWizardContent(
                                                 }
                                             )
                                             if (editable) {
+                                                val deposit = uiState.draftDepositAmount.toDoubleOrNull() ?: 0.0
+                                                val acompte = uiState.draftAdvancePaymentAmount.toDoubleOrNull() ?: 0.0
+                                                val unit = uiState.selectedUnit
+                                                val isAnnual = uiState.draftPaymentFrequency == "ANNUAL"
+                                                val months = if (isAnnual) (uiState.draftAdvanceMonths.toIntOrNull() ?: 12) else 1
+                                                val rentAndCharges = unit?.let { it.nominalRent + it.serviceCharges } ?: 0.0
+                                                val totalRequired = deposit + (months * rentAndCharges)
+                                                val isOverpaid = unit != null && totalRequired > 0.0 && acompte > totalRequired
+                                                val isNegative = deposit < 0.0 || acompte < 0.0
+
                                                 Spacer(modifier = Modifier.height(16.dp))
                                                 Button(
                                                     onClick = { onIntent(LeaseWizardIntent.SubmitFinancialsStep) },
-                                                    enabled = !uiState.isSavingStep,
+                                                    enabled = !uiState.isSavingStep && !isOverpaid && !isNegative,
                                                     modifier = Modifier.align(Alignment.End)
                                                 ) {
                                                     if (uiState.isSavingStep) {

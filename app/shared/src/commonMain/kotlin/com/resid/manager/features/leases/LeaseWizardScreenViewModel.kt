@@ -18,6 +18,7 @@ import com.resid.manager.features.leases.usecase.GetAvailableUnitsUseCase
 import com.resid.manager.features.leases.usecase.InitLeaseDraftUseCase
 import com.resid.manager.features.leases.usecase.LoadLeaseDraftUseCase
 import com.resid.manager.features.leases.usecase.SaveLeaseStepUseCase
+import com.resid.manager.features.units.usecase.FetchUnitsUseCase
 import com.resid.manager.usecase.FetchTenantsUseCase
 import com.resid.manager.usecase.UpdateTenantUseCase
 import kotlinx.coroutines.launch
@@ -30,6 +31,7 @@ class LeaseWizardScreenViewModel(
     private val saveLeaseStepUseCase: SaveLeaseStepUseCase,
     private val finalizeLeaseUseCase: FinalizeLeaseUseCase,
     private val loadLeaseDraftUseCase: LoadLeaseDraftUseCase,
+    private val fetchUnitsUseCase: FetchUnitsUseCase? = null,
     private val updateTenantUseCase: UpdateTenantUseCase? = null,
     private val storageRepository: com.resid.manager.repository.StorageRepository? = null,
     private val sessionStorage: SessionStorage? = null
@@ -168,15 +170,16 @@ class LeaseWizardScreenViewModel(
                 getAvailableUnitsUseCase(session.token, residenceId)
                     .onSuccess { units ->
                         val initialUnit = units.firstOrNull { u -> u.id == initUnitId }
-                        val rentAndCharges = initialUnit?.let { u -> u.nominalRent + u.serviceCharges } ?: 0.0
                         val defaultDeposit = initialUnit?.nominalRent ?: 0.0
-                        updateState {
-                            it.copy(
+                        updateState { s ->
+                            val resolvedUnit = initialUnit ?: s.selectedUnit
+                            val finalRentAndCharges = if (resolvedUnit != null) resolvedUnit.nominalRent + resolvedUnit.serviceCharges else s.totalMonthlyRentAndCharges
+                            s.copy(
                                 isLoading = false,
                                 availableUnits = units,
-                                selectedUnit = initialUnit,
-                                draftDepositAmount = if (it.draftDepositAmount == "0.0" && defaultDeposit > 0.0) defaultDeposit.toString() else it.draftDepositAmount,
-                                totalMonthlyRentAndCharges = rentAndCharges
+                                selectedUnit = resolvedUnit,
+                                draftDepositAmount = if (s.draftDepositAmount == "0.0" && defaultDeposit > 0.0) defaultDeposit.toString() else s.draftDepositAmount,
+                                totalMonthlyRentAndCharges = finalRentAndCharges
                             )
                         }
 
@@ -231,8 +234,8 @@ class LeaseWizardScreenViewModel(
                     } else -1
 
                     updateState { state ->
-                        val unit = state.availableUnits.firstOrNull { it.id == lease.residenceUnitId }
-                        val rentAndCharges = unit?.let { u -> u.nominalRent + u.serviceCharges } ?: 0.0
+                        val unit = state.availableUnits.firstOrNull { it.id == lease.residenceUnitId } ?: state.selectedUnit
+                        val rentAndCharges = unit?.let { u -> u.nominalRent + u.serviceCharges } ?: state.totalMonthlyRentAndCharges
 
                         val restoredSavedSteps = buildSet {
                             if (lease.residenceUnitId.isNotBlank()) add(WizardStep.UNIT)
@@ -278,6 +281,24 @@ class LeaseWizardScreenViewModel(
                         // Smart Resume: Open first uncompleted required step, or SIGNATURE if all prerequisite steps are done
                         val smartStep = determineInitialStep(withCalculations)
                         withCalculations.copy(currentStep = smartStep)
+                    }
+
+                    // Fallback to fetch unit details if it was not in availableUnits
+                    if (lease.residenceUnitId.isNotBlank() && uiState.value.selectedUnit == null) {
+                        fetchUnitsUseCase?.invoke(token, residenceId)?.onSuccess { allUnits ->
+                            val resolvedUnit = allUnits.firstOrNull { it.id == lease.residenceUnitId }
+                            if (resolvedUnit != null) {
+                                val rentAndCharges = resolvedUnit.nominalRent + resolvedUnit.serviceCharges
+                                updateState { s ->
+                                    val deposit = if (s.draftDepositAmount == "0.0") resolvedUnit.nominalRent.toString() else s.draftDepositAmount
+                                    s.copy(
+                                        selectedUnit = resolvedUnit,
+                                        draftDepositAmount = deposit,
+                                        totalMonthlyRentAndCharges = rentAndCharges
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     // If tenant exists, also fetch potential guarantors list for selection
@@ -796,6 +817,17 @@ class LeaseWizardScreenViewModel(
         if (advanceVal == null || advanceVal < 0.0) {
             updateState { it.copy(errorMessage = "Le montant de l'acompte doit être supérieur ou égal à 0.") }
             return
+        }
+
+        val unit = state.selectedUnit
+        if (unit != null) {
+            val months = if (state.draftPaymentFrequency == "ANNUAL") (state.draftAdvanceMonths.toIntOrNull() ?: 12) else 1
+            val firstRent = months * (unit.nominalRent + unit.serviceCharges)
+            val totalRequiredToPay = depositVal + firstRent
+            if (advanceVal > totalRequiredToPay) {
+                updateState { it.copy(errorMessage = "Le montant de l'acompte ($advanceVal) ne peut pas excéder le total requis ($totalRequiredToPay).") }
+                return
+            }
         }
 
         val payload = LeaseDraftStepUpdateRequest(

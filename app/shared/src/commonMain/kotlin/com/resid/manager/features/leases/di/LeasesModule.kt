@@ -16,6 +16,7 @@ import com.resid.manager.features.leases.usecase.RecordLeasePaymentUseCase
 import com.resid.manager.features.leases.usecase.SaveLeaseStepUseCase
 import com.resid.manager.features.leases.usecase.SearchUsersUseCase
 import com.resid.manager.features.leases.usecase.UpdateLeaseStatusUseCase
+import com.resid.manager.features.units.usecase.FetchUnitsUseCase
 import org.koin.dsl.module
 
 val leasesFeatureModule = module {
@@ -44,6 +45,7 @@ val leasesFeatureModule = module {
             saveLeaseStepUseCase = get(),
             finalizeLeaseUseCase = get(),
             loadLeaseDraftUseCase = get(),
+            fetchUnitsUseCase = getOrNull<FetchUnitsUseCase>(),
             updateTenantUseCase = getOrNull(),
             storageRepository = getOrNull<com.resid.manager.repository.StorageRepository>(),
             sessionStorage = getOrNull<SessionStorage>()

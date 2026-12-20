@@ -43,4 +43,29 @@ class WizardFinancialsStepSemanticTest {
         composeTestRule.onNodeWithText("Annuelle").performClick()
         assertEquals("ANNUAL", paymentFrequency)
     }
+
+    @Test
+    fun wizardFinancialsStep_showsErrorWhenAdvanceExceedsTotal() {
+        val unit = com.resid.manager.helpers.PreviewResidenceUnits.unitB2
+
+        composeTestRule.setContent {
+            WizardFinancialsStep(
+                selectedResidenceUnit = unit,
+                draftDepositAmount = "1500.0",
+                draftPaymentFrequency = "MONTHLY",
+                draftAdvanceMonths = "1",
+                draftAdvancePaymentAmount = "500000.0",
+                draftPaymentMethod = "CASH",
+                currencySymbol = "€",
+                onDepositAmountChanged = {},
+                onPaymentFrequencyChanged = {},
+                onAdvanceMonthsChanged = {},
+                onAdvancePaymentAmountChanged = {},
+                onPaymentMethodChanged = {}
+            )
+        }
+
+        // Verify error message is displayed
+        composeTestRule.onNodeWithText("L'acompte ne peut pas excéder le montant total requis", substring = true).assertExists()
+    }
 }

@@ -195,7 +195,16 @@ fun LeasesGridContent(
                 it.status == LeaseStatusDto.PENDING_SIGNATURE
             }
             "TERMINATED" -> list.filter { it.status == LeaseStatusDto.TERMINATED }
-            else -> list
+            else -> list.sortedBy {
+                when (it.status) {
+                    LeaseStatusDto.DRAFT -> 0
+                    LeaseStatusDto.SIGNED_ACTIVE -> 1
+                    LeaseStatusDto.PENDING_PAYMENT -> 2
+                    LeaseStatusDto.DOWN_PAYMENT_PAID -> 3
+                    LeaseStatusDto.PARTIALLY_PAID -> 4
+                    else -> 5
+                }
+            }
         }
     }
 
