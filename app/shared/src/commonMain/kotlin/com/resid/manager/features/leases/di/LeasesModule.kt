@@ -26,6 +26,7 @@ val leasesFeatureModule = module {
     factory { RecordLeasePaymentUseCase(get()) }
     factory { UpdateLeaseStatusUseCase(get()) }
     factory { DraftLeaseUseCases() }
+    factory { com.resid.manager.features.leases.usecase.InspectionUseCases(get()) }
 
     // Wizard UseCases
     factory { SearchUsersUseCase(get()) }
@@ -48,6 +49,8 @@ val leasesFeatureModule = module {
             fetchUnitsUseCase = getOrNull<FetchUnitsUseCase>(),
             updateTenantUseCase = getOrNull(),
             storageRepository = getOrNull<com.resid.manager.repository.StorageRepository>(),
+            inspectionUseCases = getOrNull<com.resid.manager.features.leases.usecase.InspectionUseCases>(),
+            updateLeaseStatusUseCase = getOrNull<UpdateLeaseStatusUseCase>(),
             sessionStorage = getOrNull<SessionStorage>()
         )
     }

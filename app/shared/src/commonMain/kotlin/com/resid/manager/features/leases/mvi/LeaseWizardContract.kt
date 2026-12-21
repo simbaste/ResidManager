@@ -14,6 +14,124 @@ enum class WizardStepStatus {
     LOCKED
 }
 
+enum class InventoryCondition(val label: String, val rank: Int) {
+    NEW("Neuf", 1),
+    GOOD("Bon état", 2),
+    WORN("Usé", 3),
+    DEGRADED("Dégradé", 4);
+
+    fun toRatingDto(): com.resid.manager.dto.ConditionRatingDto = when (this) {
+        NEW -> com.resid.manager.dto.ConditionRatingDto.NEW
+        GOOD -> com.resid.manager.dto.ConditionRatingDto.GOOD
+        WORN -> com.resid.manager.dto.ConditionRatingDto.FAIR
+        DEGRADED -> com.resid.manager.dto.ConditionRatingDto.POOR
+    }
+
+    companion object {
+        fun fromRatingDto(dto: com.resid.manager.dto.ConditionRatingDto?): InventoryCondition = when (dto) {
+            com.resid.manager.dto.ConditionRatingDto.NEW, com.resid.manager.dto.ConditionRatingDto.EXCELLENT -> NEW
+            com.resid.manager.dto.ConditionRatingDto.GOOD -> GOOD
+            com.resid.manager.dto.ConditionRatingDto.FAIR -> WORN
+            com.resid.manager.dto.ConditionRatingDto.POOR,
+            com.resid.manager.dto.ConditionRatingDto.BROKEN,
+            com.resid.manager.dto.ConditionRatingDto.MISSING,
+            null -> DEGRADED
+        }
+    }
+}
+
+enum class InventoryRoomType(
+    val label: String,
+    val iconName: String,
+    val defaultItems: List<String>
+) {
+    LIVING_ROOM(
+        label = "Salon / Séjour",
+        iconName = "weekend",
+        defaultItems = listOf("Sols & Plinthes", "Murs & Peintures", "Plafond & Éclairage", "Portes & Fenêtres")
+    ),
+    KITCHEN(
+        label = "Cuisine",
+        iconName = "kitchen",
+        defaultItems = listOf("Sols & Plinthes", "Murs & Peintures", "Plafond & Éclairage", "Portes & Fenêtres", "Évier & Robinetterie", "Placards & Plan de travail")
+    ),
+    BEDROOM(
+        label = "Chambre",
+        iconName = "bed",
+        defaultItems = listOf("Sols & Plinthes", "Murs & Peintures", "Plafond & Éclairage", "Portes & Fenêtres")
+    ),
+    BATHROOM(
+        label = "Salle de bain",
+        iconName = "bathtub",
+        defaultItems = listOf("Sols & Plinthes", "Murs & Peintures", "Plafond & Éclairage", "Portes & Fenêtres", "Lavabo & Miroir", "Douche / Baignoire")
+    ),
+    WC(
+        label = "WC",
+        iconName = "wc",
+        defaultItems = listOf("Sols & Plinthes", "Murs & Peintures", "Plafond & Éclairage", "Portes & Fenêtres", "Cuvette & Chasse d'eau")
+    ),
+    BALCONY(
+        label = "Balcon / Terrasse",
+        iconName = "deck",
+        defaultItems = listOf("Sol & Évacuation", "Garde-corps & Murs", "Éclairage extérieur")
+    ),
+    CORRIDOR(
+        label = "Entrée / Couloir",
+        iconName = "door_front",
+        defaultItems = listOf("Porte d'entrée & Serrure", "Sols & Plinthes", "Murs & Peintures", "Plafond & Éclairage")
+    ),
+    GARAGE(
+        label = "Garage / Cave",
+        iconName = "garage",
+        defaultItems = listOf("Porte / Rideau", "Sol & Murs", "Éclairage & Prises")
+    ),
+    CUSTOM(
+        label = "Pièce personnalisée",
+        iconName = "meeting_room",
+        defaultItems = listOf("Sols & Plinthes", "Murs & Peintures", "Plafond & Éclairage", "Portes & Fenêtres")
+    )
+}
+
+data class InventoryAttachment(
+    val id: String = "",
+    val name: String,
+    val url: String,
+    val isPdf: Boolean = false
+)
+
+data class UiInventoryItem(
+    val id: String,
+    val name: String,
+    val entryCondition: InventoryCondition? = null,
+    val exitCondition: InventoryCondition? = null,
+    val entryObservations: String = "",
+    val exitObservations: String = "",
+    val entryAttachments: List<InventoryAttachment> = emptyList(),
+    val exitAttachments: List<InventoryAttachment> = emptyList(),
+    val isObservationExpanded: Boolean = false
+) {
+    val isDegraded: Boolean
+        get() = entryCondition != null && exitCondition != null && exitCondition.rank > entryCondition.rank
+}
+
+data class UiInventoryRoom(
+    val id: String,
+    val name: String,
+    val roomType: InventoryRoomType,
+    val items: List<UiInventoryItem> = emptyList(),
+    val isExpanded: Boolean = true
+) {
+    val evaluatedCountEntry: Int get() = items.count { it.entryCondition != null }
+    val evaluatedCountExit: Int get() = items.count { it.exitCondition != null }
+    val photosCountEntry: Int get() = items.sumOf { it.entryAttachments.size }
+    val photosCountExit: Int get() = items.sumOf { it.exitAttachments.size }
+}
+
+enum class InventoryTab(val title: String) {
+    ENTRY("État des lieux d'entrée"),
+    EXIT("État des lieux de sortie")
+}
+
 data class AttachedDocument(
     val url: String,
     val name: String
@@ -97,6 +215,14 @@ data class LeaseWizardUiState(
 
     // Step 6: INVENTORY
     val isInventorySkipped: Boolean = false,
+    val isClosureMode: Boolean = false,
+    val selectedInventoryTab: InventoryTab = InventoryTab.ENTRY,
+    val hasEntryInventory: Boolean = false,
+    val entrySignedDate: String? = null,
+    val rooms: List<UiInventoryRoom> = emptyList(),
+    val isUploadingInventoryAttachment: Boolean = false,
+    val entryInspectionReportId: String? = null,
+    val exitInspectionReportId: String? = null,
 
     // Step 7: SIGNATURE
     val canSign: Boolean = false,
@@ -105,14 +231,33 @@ data class LeaseWizardUiState(
     val isLoading: Boolean = false,
     val isSavingStep: Boolean = false,
     val errorMessage: String? = null
-)
+) {
+    val degradationCount: Int
+        get() = rooms.sumOf { room ->
+            room.items.count { it.isDegraded }
+        }
+
+    val totalItemsCount: Int
+        get() = rooms.sumOf { it.items.size }
+
+    val evaluatedItemsCount: Int
+        get() = if (selectedInventoryTab == InventoryTab.ENTRY) {
+            rooms.sumOf { it.evaluatedCountEntry }
+        } else {
+            rooms.sumOf { it.evaluatedCountExit }
+        }
+
+    val isInventoryComplete: Boolean
+        get() = totalItemsCount > 0 && evaluatedItemsCount == totalItemsCount
+}
 
 sealed interface LeaseWizardIntent {
     data class Initialize(
         val initialResidenceUnitId: String? = null,
         val draftLeaseId: String? = null,
         val residenceId: String? = null,
-        val currencySymbol: String? = null
+        val currencySymbol: String? = null,
+        val isClosureMode: Boolean = false
     ) : LeaseWizardIntent
 
     data class SetExpandedStep(val step: WizardStep) : LeaseWizardIntent
@@ -194,7 +339,39 @@ sealed interface LeaseWizardIntent {
     data object SubmitTimelineStep : LeaseWizardIntent
 
     // Step 6: Inventory Intents
+    data class SwitchInventoryTab(val tab: InventoryTab) : LeaseWizardIntent
+    data class AddRoom(val name: String, val roomType: InventoryRoomType) : LeaseWizardIntent
+    data class RemoveRoom(val roomId: String) : LeaseWizardIntent
+    data class ToggleRoomExpanded(val roomId: String) : LeaseWizardIntent
+    data class AddItemToRoom(val roomId: String, val itemName: String) : LeaseWizardIntent
+    data class RemoveItemFromRoom(val roomId: String, val itemId: String) : LeaseWizardIntent
+    data class SetItemCondition(val roomId: String, val itemId: String, val condition: InventoryCondition) : LeaseWizardIntent
+    data class SetItemObservation(val roomId: String, val itemId: String, val text: String) : LeaseWizardIntent
+    data class ToggleItemObservation(val roomId: String, val itemId: String) : LeaseWizardIntent
+    data class MarkRoomAllGood(val roomId: String) : LeaseWizardIntent
+    data object PrefillExitFromEntry : LeaseWizardIntent
+    data class UploadInventoryAttachment(val roomId: String, val itemId: String, val bytes: ByteArray, val fileName: String, val mimeType: String) : LeaseWizardIntent {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other == null || this::class != other::class) return false
+            other as UploadInventoryAttachment
+            return roomId == other.roomId && itemId == other.itemId && fileName == other.fileName && mimeType == other.mimeType && bytes.contentEquals(other.bytes)
+        }
+
+        override fun hashCode(): Int {
+            var result = roomId.hashCode()
+            result = 31 * result + itemId.hashCode()
+            result = 31 * result + fileName.hashCode()
+            result = 31 * result + mimeType.hashCode()
+            result = 31 * result + bytes.contentHashCode()
+            return result
+        }
+    }
+    data class RemoveInventoryAttachment(val roomId: String, val itemId: String, val attachmentId: String) : LeaseWizardIntent
     data object SkipInventoryStep : LeaseWizardIntent
+    data object SaveInventoryDraft : LeaseWizardIntent
+    data object SubmitInventoryStep : LeaseWizardIntent
+    data object FinalizeLeaseClosure : LeaseWizardIntent
 
     // Step 7: Signature Intents
     data object FinalizeSignature : LeaseWizardIntent

@@ -469,4 +469,70 @@ class LeaseWizardScreenViewModelTest {
         assertEquals("bulletin_fevrier.pdf", stateAfterRemoval.guarantorPayslips[0].name)
         assertEquals("https://media.residmanager.com/users/documents/payslip-2.pdf", stateAfterRemoval.guarantorPayslips[0].url)
     }
+
+    @Test
+    fun testInventoryCreationModePrePopulatesDefaultRooms() = runTest(testDispatcher) {
+        val fakeRepo = FakeLeaseRepository(fakeLease)
+        val viewModel = LeaseWizardScreenViewModel(
+            fetchTenantsUseCase = FetchTenantsUseCase(FakeTenantRepository()),
+            fetchTenantGuarantorsUseCase = FetchTenantGuarantorsUseCase(fakeRepo),
+            getAvailableUnitsUseCase = GetAvailableUnitsUseCase(FakeUnitRepository(listOf(fakeUnit))),
+            initLeaseDraftUseCase = InitLeaseDraftUseCase(fakeRepo),
+            saveLeaseStepUseCase = SaveLeaseStepUseCase(fakeRepo),
+            finalizeLeaseUseCase = FinalizeLeaseUseCase(fakeRepo),
+            loadLeaseDraftUseCase = LoadLeaseDraftUseCase(fakeRepo),
+            sessionStorage = FakeSessionStorage()
+        )
+
+        viewModel.onIntent(LeaseWizardIntent.Initialize(isClosureMode = false))
+        testScheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isClosureMode)
+        assertEquals(com.resid.manager.features.leases.mvi.InventoryTab.ENTRY, state.selectedInventoryTab)
+        assertEquals(2, state.rooms.size)
+        assertEquals("Salon / Séjour", state.rooms[0].name)
+        assertEquals("Cuisine", state.rooms[1].name)
+    }
+
+    @Test
+    fun testInventoryPrefillExitFromEntryAndDegradationCount() = runTest(testDispatcher) {
+        val fakeRepo = FakeLeaseRepository(fakeLease)
+        val viewModel = LeaseWizardScreenViewModel(
+            fetchTenantsUseCase = FetchTenantsUseCase(FakeTenantRepository()),
+            fetchTenantGuarantorsUseCase = FetchTenantGuarantorsUseCase(fakeRepo),
+            getAvailableUnitsUseCase = GetAvailableUnitsUseCase(FakeUnitRepository(listOf(fakeUnit))),
+            initLeaseDraftUseCase = InitLeaseDraftUseCase(fakeRepo),
+            saveLeaseStepUseCase = SaveLeaseStepUseCase(fakeRepo),
+            finalizeLeaseUseCase = FinalizeLeaseUseCase(fakeRepo),
+            loadLeaseDraftUseCase = LoadLeaseDraftUseCase(fakeRepo),
+            sessionStorage = FakeSessionStorage()
+        )
+
+        viewModel.onIntent(LeaseWizardIntent.Initialize(isClosureMode = true))
+        testScheduler.advanceUntilIdle()
+
+        // Add a room
+        viewModel.onIntent(
+            LeaseWizardIntent.AddRoom("Salon / Séjour", com.resid.manager.features.leases.mvi.InventoryRoomType.LIVING_ROOM)
+        )
+        val roomId = viewModel.uiState.value.rooms[0].id
+        val itemId = viewModel.uiState.value.rooms[0].items[0].id
+
+        // Set entry condition to GOOD
+        viewModel.onIntent(LeaseWizardIntent.SwitchInventoryTab(com.resid.manager.features.leases.mvi.InventoryTab.ENTRY))
+        viewModel.onIntent(LeaseWizardIntent.SetItemCondition(roomId, itemId, com.resid.manager.features.leases.mvi.InventoryCondition.GOOD))
+
+        // Switch to EXIT tab and prefill
+        viewModel.onIntent(LeaseWizardIntent.SwitchInventoryTab(com.resid.manager.features.leases.mvi.InventoryTab.EXIT))
+        viewModel.onIntent(LeaseWizardIntent.PrefillExitFromEntry)
+
+        assertEquals(com.resid.manager.features.leases.mvi.InventoryCondition.GOOD, viewModel.uiState.value.rooms[0].items[0].exitCondition)
+        assertEquals(0, viewModel.uiState.value.degradationCount)
+
+        // Now set exit condition to DEGRADED
+        viewModel.onIntent(LeaseWizardIntent.SetItemCondition(roomId, itemId, com.resid.manager.features.leases.mvi.InventoryCondition.DEGRADED))
+        assertEquals(1, viewModel.uiState.value.degradationCount)
+    }
 }
+

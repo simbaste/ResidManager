@@ -3,6 +3,7 @@ package com.resid.manager.features.leases.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +27,8 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,7 +41,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -48,7 +54,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -76,6 +84,7 @@ import com.resid.manager.features.leases.ui.components.wizard.WizardUnitStep
 import com.resid.manager.navigation.AdaptiveModalSceneStrategy
 import com.resid.manager.navigation.adaptiveModal
 import com.resid.manager.navigation.rememberNavigator
+import com.resid.manager.ui.components.rememberDocumentPickerLauncher
 import com.resid.manager.ui.theme.ResidTheme
 import org.koin.compose.koinInject
 
@@ -88,18 +97,20 @@ fun LeaseWizardScreen(
     draftLeaseId: String? = null,
     residenceId: String? = null,
     currencySymbol: String? = null,
+    isClosureMode: Boolean = false,
     viewModel: LeaseWizardScreenViewModel = koinInject()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val navigator = rememberNavigator(startEntry = LeaseWizardNavKey.Content)
 
-    LaunchedEffect(initialResidenceUnitId, draftLeaseId, residenceId) {
+    LaunchedEffect(initialResidenceUnitId, draftLeaseId, residenceId, isClosureMode) {
         viewModel.onIntent(
             LeaseWizardIntent.Initialize(
                 initialResidenceUnitId = initialResidenceUnitId,
                 draftLeaseId = draftLeaseId,
                 residenceId = residenceId,
-                currencySymbol = currencySymbol
+                currencySymbol = currencySymbol,
+                isClosureMode = isClosureMode
             )
         )
     }
@@ -144,6 +155,7 @@ fun LeaseWizardScreen(
                             uiState = uiState,
                             onIntent = viewModel::onIntent,
                             onNavigateBack = onNavigateBack,
+                            isCompact = isCompact,
                             isStepEditable = { step -> viewModel.isStepEditable(step, uiState.leaseStatus) },
                             isStepAccessible = viewModel::isStepAccessible,
                             onEditTenantClick = { tenantId ->
@@ -199,26 +211,119 @@ fun LeaseWizardScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3WindowSizeClassApi::class)
 @Composable
 fun LeaseWizardContent(
     uiState: LeaseWizardUiState,
     onIntent: (LeaseWizardIntent) -> Unit,
     onNavigateBack: () -> Unit,
+    isCompact: Boolean = false,
     isStepEditable: (WizardStep) -> Boolean = { true },
     isStepAccessible: (WizardStep) -> Boolean = { true },
     onEditTenantClick: (String) -> Unit = {}
 ) {
-    Scaffold(
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val windowSizeClass = WindowSizeClass.calculateFromSize(DpSize(maxWidth, maxHeight))
+        val effectiveIsCompact = isCompact || windowSizeClass.widthSizeClass == WindowWidthSizeClass.Compact
+
+        var customRoomDialogOpen by remember { mutableStateOf(false) }
+        var customRoomName by remember { mutableStateOf("") }
+        var targetRoomForAttachment by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+        val docPickerLauncher = rememberDocumentPickerLauncher { picked ->
+            targetRoomForAttachment?.let { (roomId, itemId) ->
+                onIntent(
+                    LeaseWizardIntent.UploadInventoryAttachment(
+                        roomId = roomId,
+                        itemId = itemId,
+                        bytes = picked.bytes,
+                        fileName = picked.name,
+                        mimeType = picked.mimeType
+                    )
+                )
+            }
+        }
+
+        if (customRoomDialogOpen) {
+            AlertDialog(
+                onDismissRequest = { customRoomDialogOpen = false },
+                title = { Text("Ajouter une pièce personnalisée", style = MaterialTheme.typography.titleMedium) },
+                text = {
+                    OutlinedTextField(
+                        value = customRoomName,
+                        onValueChange = { customRoomName = it },
+                        label = { Text("Nom de la pièce") },
+                        placeholder = { Text("Ex: Bureau, Dressing, Buanderie...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (customRoomName.isNotBlank()) {
+                                onIntent(
+                                    LeaseWizardIntent.AddRoom(
+                                        name = customRoomName.trim(),
+                                        roomType = com.resid.manager.features.leases.mvi.InventoryRoomType.CUSTOM
+                                    )
+                                )
+                                customRoomName = ""
+                                customRoomDialogOpen = false
+                            }
+                        }
+                    ) {
+                        Text("Ajouter")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { customRoomDialogOpen = false }) {
+                        Text("Annuler")
+                    }
+                }
+            )
+        }
+
+        Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text(
-                            "Création de contrat de bail",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (uiState.isClosureMode) "Clôture de contrat de bail" else "Création de contrat de bail",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            if (uiState.isClosureMode) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(0x24F59E0B),
+                                    border = BorderStroke(1.dp, Color(0xFFFBBF24).copy(alpha = 0.45f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Schedule,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFBBF24),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            "En cours de clôture",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                            color = Color(0xFFFBBF24)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         if (uiState.completionPercentage > 0) {
                             Text(
                                 text = "Progression : ${uiState.completionPercentage}%",
@@ -813,9 +918,14 @@ fun LeaseWizardContent(
                                         }
                                         WizardStep.INVENTORY -> {
                                             WizardInventoryStep(
-                                                onSkip = {
-                                                    onIntent(LeaseWizardIntent.SkipInventoryStep)
-                                                }
+                                                uiState = uiState,
+                                                onIntent = onIntent,
+                                                isCompact = effectiveIsCompact,
+                                                onPickAttachment = { roomId, itemId ->
+                                                    targetRoomForAttachment = roomId to itemId
+                                                    docPickerLauncher.launch()
+                                                },
+                                                onOpenCustomRoomDialog = { customRoomDialogOpen = true }
                                             )
                                         }
                                         WizardStep.SIGNATURE -> {
@@ -854,6 +964,7 @@ fun LeaseWizardContent(
             }
         }
     }
+}
 }
 
 @PreviewLightDark

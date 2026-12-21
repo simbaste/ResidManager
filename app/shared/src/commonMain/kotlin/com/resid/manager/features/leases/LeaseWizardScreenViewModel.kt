@@ -5,23 +5,37 @@ import com.resid.manager.SessionStorage
 import com.resid.manager.base.MviViewModel
 import com.resid.manager.dto.GuarantorDto
 import com.resid.manager.dto.InlineTenantCreateRequest
+import com.resid.manager.dto.InspectionItemCategoryDto
+import com.resid.manager.dto.InspectionReportCreateRequest
+import com.resid.manager.dto.InspectionReportItemDto
+import com.resid.manager.dto.InspectionReportUpdateRequest
+import com.resid.manager.dto.InspectionTypeDto
 import com.resid.manager.dto.LeaseDraftStepUpdateRequest
 import com.resid.manager.dto.LeaseStatusDto
+import com.resid.manager.features.leases.mvi.InventoryAttachment
+import com.resid.manager.features.leases.mvi.InventoryCondition
+import com.resid.manager.features.leases.mvi.InventoryRoomType
+import com.resid.manager.features.leases.mvi.InventoryTab
 import com.resid.manager.features.leases.mvi.LeaseWizardEffect
 import com.resid.manager.features.leases.mvi.LeaseWizardIntent
 import com.resid.manager.features.leases.mvi.LeaseWizardUiState
+import com.resid.manager.features.leases.mvi.UiInventoryItem
+import com.resid.manager.features.leases.mvi.UiInventoryRoom
 import com.resid.manager.features.leases.mvi.WizardStepStatus
 import com.resid.manager.features.leases.ui.components.wizard.WizardStep
 import com.resid.manager.features.leases.usecase.FetchTenantGuarantorsUseCase
 import com.resid.manager.features.leases.usecase.FinalizeLeaseUseCase
 import com.resid.manager.features.leases.usecase.GetAvailableUnitsUseCase
 import com.resid.manager.features.leases.usecase.InitLeaseDraftUseCase
+import com.resid.manager.features.leases.usecase.InspectionUseCases
 import com.resid.manager.features.leases.usecase.LoadLeaseDraftUseCase
 import com.resid.manager.features.leases.usecase.SaveLeaseStepUseCase
+import com.resid.manager.features.leases.usecase.UpdateLeaseStatusUseCase
 import com.resid.manager.features.units.usecase.FetchUnitsUseCase
 import com.resid.manager.usecase.FetchTenantsUseCase
 import com.resid.manager.usecase.UpdateTenantUseCase
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 
 class LeaseWizardScreenViewModel(
     private val fetchTenantsUseCase: FetchTenantsUseCase,
@@ -34,6 +48,8 @@ class LeaseWizardScreenViewModel(
     private val fetchUnitsUseCase: FetchUnitsUseCase? = null,
     private val updateTenantUseCase: UpdateTenantUseCase? = null,
     private val storageRepository: com.resid.manager.repository.StorageRepository? = null,
+    private val inspectionUseCases: InspectionUseCases? = null,
+    private val updateLeaseStatusUseCase: UpdateLeaseStatusUseCase? = null,
     private val sessionStorage: SessionStorage? = null
 ) : MviViewModel<LeaseWizardUiState, LeaseWizardIntent, LeaseWizardEffect>(LeaseWizardUiState()) {
 
@@ -115,7 +131,23 @@ class LeaseWizardScreenViewModel(
             is LeaseWizardIntent.SubmitTimelineStep -> submitTimelineStep()
 
             // Step 6: Inventory
+            is LeaseWizardIntent.SwitchInventoryTab -> updateState { it.copy(selectedInventoryTab = intent.tab) }
+            is LeaseWizardIntent.AddRoom -> handleAddRoom(intent.name, intent.roomType)
+            is LeaseWizardIntent.RemoveRoom -> handleRemoveRoom(intent.roomId)
+            is LeaseWizardIntent.ToggleRoomExpanded -> handleToggleRoomExpanded(intent.roomId)
+            is LeaseWizardIntent.AddItemToRoom -> handleAddItemToRoom(intent.roomId, intent.itemName)
+            is LeaseWizardIntent.RemoveItemFromRoom -> handleRemoveItemFromRoom(intent.roomId, intent.itemId)
+            is LeaseWizardIntent.SetItemCondition -> handleSetItemCondition(intent.roomId, intent.itemId, intent.condition)
+            is LeaseWizardIntent.SetItemObservation -> handleSetItemObservation(intent.roomId, intent.itemId, intent.text)
+            is LeaseWizardIntent.ToggleItemObservation -> handleToggleItemObservation(intent.roomId, intent.itemId)
+            is LeaseWizardIntent.MarkRoomAllGood -> handleMarkRoomAllGood(intent.roomId)
+            is LeaseWizardIntent.PrefillExitFromEntry -> handlePrefillExitFromEntry()
+            is LeaseWizardIntent.UploadInventoryAttachment -> handleUploadInventoryAttachment(intent)
+            is LeaseWizardIntent.RemoveInventoryAttachment -> handleRemoveInventoryAttachment(intent.roomId, intent.itemId, intent.attachmentId)
             is LeaseWizardIntent.SkipInventoryStep -> skipInventoryStep()
+            is LeaseWizardIntent.SaveInventoryDraft -> handleSaveInventoryDraft()
+            is LeaseWizardIntent.SubmitInventoryStep -> handleSubmitInventoryStep()
+            is LeaseWizardIntent.FinalizeLeaseClosure -> handleFinalizeLeaseClosure()
 
             // Step 7: Signature
             is LeaseWizardIntent.FinalizeSignature -> finalizeSignature()
@@ -146,12 +178,25 @@ class LeaseWizardScreenViewModel(
         val residenceId = intent.residenceId ?: sessionStorage?.loadLastSelectedResidenceId()
         val initUnitId = intent.initialResidenceUnitId ?: uiState.value.draftResidenceUnitId
 
+        val defaultInitialRooms: List<UiInventoryRoom> = if (intent.isClosureMode) {
+            emptyList()
+        } else {
+            listOf(
+                createDefaultRoom("Salon / Séjour", InventoryRoomType.LIVING_ROOM),
+                createDefaultRoom("Cuisine", InventoryRoomType.KITCHEN)
+            )
+        }
+
         updateState {
             it.copy(
                 residenceId = residenceId,
                 currencySymbol = intent.currencySymbol ?: it.currencySymbol,
                 draftResidenceUnitId = initUnitId,
-                draftLeaseId = intent.draftLeaseId ?: it.draftLeaseId
+                draftLeaseId = intent.draftLeaseId ?: it.draftLeaseId,
+                isClosureMode = intent.isClosureMode,
+                selectedInventoryTab = if (intent.isClosureMode) InventoryTab.EXIT else InventoryTab.ENTRY,
+                currentStep = if (intent.isClosureMode) WizardStep.INVENTORY else it.currentStep,
+                rooms = if (it.rooms.isEmpty()) defaultInitialRooms else it.rooms
             )
         }
 
@@ -278,9 +323,37 @@ class LeaseWizardScreenViewModel(
                             guarantorEmployer = existingG?.employer ?: state.guarantorEmployer
                         )
                         val withCalculations = recalculateCompletionAndStatuses(updated)
-                        // Smart Resume: Open first uncompleted required step, or SIGNATURE if all prerequisite steps are done
-                        val smartStep = determineInitialStep(withCalculations)
-                        withCalculations.copy(currentStep = smartStep)
+                        // In closure mode, step is always INVENTORY; otherwise smart resume
+                        val smartStep = if (state.isClosureMode) WizardStep.INVENTORY else determineInitialStep(withCalculations)
+                        withCalculations.copy(
+                            currentStep = smartStep,
+                            entrySignedDate = lease.updatedAt.substringBefore("T")
+                        )
+                    }
+
+                    // Load inspection reports for this lease
+                    inspectionUseCases?.getInspections(token, lease.id)?.onSuccess { reports ->
+                        val entryReport = reports.firstOrNull { it.type == InspectionTypeDto.MOVE_IN }
+                        val exitReport = reports.firstOrNull { it.type == InspectionTypeDto.MOVE_OUT }
+
+                        if (entryReport != null) {
+                            val parsedRooms = parseInspectionItemsToRooms(entryReport.items, exitReport?.items)
+                            updateState { s ->
+                                s.copy(
+                                    hasEntryInventory = true,
+                                    entryInspectionReportId = entryReport.id,
+                                    exitInspectionReportId = exitReport?.id,
+                                    rooms = if (parsedRooms.isNotEmpty()) parsedRooms else s.rooms
+                                )
+                            }
+                        } else {
+                            updateState { s ->
+                                s.copy(
+                                    hasEntryInventory = false,
+                                    exitInspectionReportId = exitReport?.id
+                                )
+                            }
+                        }
                     }
 
                     // Fallback to fetch unit details if it was not in availableUnits
@@ -1064,6 +1137,494 @@ class LeaseWizardScreenViewModel(
             if (totalMonths > 0) totalMonths else -1
         } catch (_: Exception) {
             -1
+        }
+    }
+
+    private fun parseInspectionItemsToRooms(
+        entryItems: List<InspectionReportItemDto>,
+        exitItems: List<InspectionReportItemDto>?
+    ): List<UiInventoryRoom> {
+        val groupedByRoom = entryItems.groupBy { item ->
+            if (item.name.contains("—")) item.name.substringBefore("—").trim() else "Pièce principale"
+        }
+
+        return groupedByRoom.entries.mapIndexed { roomIndex, (roomName, itemsInRoom) ->
+            val detectedType = when {
+                roomName.contains("Salon", ignoreCase = true) -> InventoryRoomType.LIVING_ROOM
+                roomName.contains("Cuisine", ignoreCase = true) -> InventoryRoomType.KITCHEN
+                roomName.contains("Chambre", ignoreCase = true) -> InventoryRoomType.BEDROOM
+                roomName.contains("Bain", ignoreCase = true) -> InventoryRoomType.BATHROOM
+                roomName.contains("WC", ignoreCase = true) -> InventoryRoomType.WC
+                roomName.contains("Balcon", ignoreCase = true) || roomName.contains("Terrasse", ignoreCase = true) -> InventoryRoomType.BALCONY
+                roomName.contains("Entrée", ignoreCase = true) || roomName.contains("Couloir", ignoreCase = true) -> InventoryRoomType.CORRIDOR
+                roomName.contains("Garage", ignoreCase = true) || roomName.contains("Cave", ignoreCase = true) -> InventoryRoomType.GARAGE
+                else -> InventoryRoomType.CUSTOM
+            }
+
+            val uiItems = itemsInRoom.mapIndexed { itemIndex, entryItem ->
+                val pureItemName = if (entryItem.name.contains("—")) entryItem.name.substringAfter("—").trim() else entryItem.name
+                val exitItem = exitItems?.firstOrNull { it.name == entryItem.name }
+
+                val entryAttachments = entryItem.photoUrls.mapIndexed { idx, url ->
+                    InventoryAttachment(
+                        id = "entry_att_${roomIndex}_${itemIndex}_$idx",
+                        name = "Photo entrée ${idx + 1}",
+                        url = url
+                    )
+                }
+
+                val exitAttachments = exitItem?.photoUrls?.mapIndexed { idx, url ->
+                    InventoryAttachment(
+                        id = "exit_att_${roomIndex}_${itemIndex}_$idx",
+                        name = "Photo sortie ${idx + 1}",
+                        url = url
+                    )
+                } ?: emptyList()
+
+                val entryCond = InventoryCondition.fromRatingDto(entryItem.condition)
+                val exitCond = exitItem?.let { InventoryCondition.fromRatingDto(it.condition) }
+
+                UiInventoryItem(
+                    id = "item_${roomIndex}_$itemIndex",
+                    name = pureItemName,
+                    entryCondition = entryCond,
+                    exitCondition = exitCond,
+                    entryObservations = entryItem.observations ?: "",
+                    exitObservations = exitItem?.observations ?: "",
+                    entryAttachments = entryAttachments,
+                    exitAttachments = exitAttachments,
+                    isObservationExpanded = exitCond != null && entryCond.rank < exitCond.rank
+                )
+            }
+
+            UiInventoryRoom(
+                id = "room_$roomIndex",
+                name = roomName,
+                roomType = detectedType,
+                items = uiItems,
+                isExpanded = roomIndex == 0
+            )
+        }
+    }
+
+    private fun createDefaultRoom(name: String, roomType: InventoryRoomType): UiInventoryRoom {
+        val items = roomType.defaultItems.mapIndexed { index, itemName ->
+            UiInventoryItem(
+                id = "${roomType.name.lowercase()}_item_$index",
+                name = itemName
+            )
+        }
+        return UiInventoryRoom(
+            id = "room_${roomType.name.lowercase()}_${kotlin.random.Random.nextInt(1000, 9999)}",
+            name = name,
+            roomType = roomType,
+            items = items,
+            isExpanded = true
+        )
+    }
+
+    private fun handleAddRoom(name: String, roomType: InventoryRoomType) {
+        val newRoom = createDefaultRoom(name, roomType)
+        updateState { s ->
+            s.copy(rooms = s.rooms + newRoom)
+        }
+    }
+
+    private fun handleRemoveRoom(roomId: String) {
+        updateState { s ->
+            s.copy(rooms = s.rooms.filterNot { it.id == roomId })
+        }
+    }
+
+    private fun handleToggleRoomExpanded(roomId: String) {
+        updateState { s ->
+            val updated = s.rooms.map { r ->
+                if (r.id == roomId) r.copy(isExpanded = !r.isExpanded) else r
+            }
+            s.copy(rooms = updated)
+        }
+    }
+
+    private fun handleAddItemToRoom(roomId: String, itemName: String) {
+        if (itemName.isBlank()) return
+        updateState { s ->
+            val updated = s.rooms.map { r ->
+                if (r.id == roomId) {
+                    val newItem = UiInventoryItem(
+                        id = "${roomId}_custom_${kotlin.random.Random.nextInt(1000, 9999)}",
+                        name = itemName.trim()
+                    )
+                    r.copy(items = r.items + newItem)
+                } else r
+            }
+            s.copy(rooms = updated)
+        }
+    }
+
+    private fun handleRemoveItemFromRoom(roomId: String, itemId: String) {
+        updateState { s ->
+            val updated = s.rooms.map { r ->
+                if (r.id == roomId) {
+                    r.copy(items = r.items.filterNot { it.id == itemId })
+                } else r
+            }
+            s.copy(rooms = updated)
+        }
+    }
+
+    private fun handleSetItemCondition(roomId: String, itemId: String, condition: InventoryCondition) {
+        updateState { s ->
+            val isExit = s.selectedInventoryTab == InventoryTab.EXIT
+            val updated = s.rooms.map { r ->
+                if (r.id == roomId) {
+                    val newItems = r.items.map { item ->
+                        if (item.id == itemId) {
+                            if (isExit) {
+                                val willBeDegraded = item.entryCondition != null && condition.rank > item.entryCondition.rank
+                                item.copy(
+                                    exitCondition = condition,
+                                    isObservationExpanded = item.isObservationExpanded || willBeDegraded || condition == InventoryCondition.DEGRADED
+                                )
+                            } else {
+                                item.copy(
+                                    entryCondition = condition,
+                                    isObservationExpanded = item.isObservationExpanded || condition == InventoryCondition.DEGRADED
+                                )
+                            }
+                        } else item
+                    }
+                    r.copy(items = newItems)
+                } else r
+            }
+            s.copy(rooms = updated)
+        }
+    }
+
+    private fun handleSetItemObservation(roomId: String, itemId: String, text: String) {
+        updateState { s ->
+            val isExit = s.selectedInventoryTab == InventoryTab.EXIT
+            val updated = s.rooms.map { r ->
+                if (r.id == roomId) {
+                    val newItems = r.items.map { item ->
+                        if (item.id == itemId) {
+                            if (isExit) item.copy(exitObservations = text) else item.copy(entryObservations = text)
+                        } else item
+                    }
+                    r.copy(items = newItems)
+                } else r
+            }
+            s.copy(rooms = updated)
+        }
+    }
+
+    private fun handleToggleItemObservation(roomId: String, itemId: String) {
+        updateState { s ->
+            val updated = s.rooms.map { r ->
+                if (r.id == roomId) {
+                    val newItems = r.items.map { item ->
+                        if (item.id == itemId) {
+                            item.copy(isObservationExpanded = !item.isObservationExpanded)
+                        } else item
+                    }
+                    r.copy(items = newItems)
+                } else r
+            }
+            s.copy(rooms = updated)
+        }
+    }
+
+    private fun handleMarkRoomAllGood(roomId: String) {
+        updateState { s ->
+            val isExit = s.selectedInventoryTab == InventoryTab.EXIT
+            val updated = s.rooms.map { r ->
+                if (r.id == roomId) {
+                    val newItems = r.items.map { item ->
+                        if (isExit) {
+                            item.copy(exitCondition = InventoryCondition.GOOD)
+                        } else {
+                            item.copy(entryCondition = InventoryCondition.GOOD)
+                        }
+                    }
+                    r.copy(items = newItems)
+                } else r
+            }
+            s.copy(rooms = updated)
+        }
+    }
+
+    private fun handlePrefillExitFromEntry() {
+        updateState { s ->
+            val updated = s.rooms.map { r ->
+                val newItems = r.items.map { item ->
+                    item.copy(
+                        exitCondition = item.entryCondition ?: InventoryCondition.GOOD,
+                        exitObservations = item.entryObservations
+                    )
+                }
+                r.copy(items = newItems)
+            }
+            s.copy(rooms = updated)
+        }
+    }
+
+    private fun handleUploadInventoryAttachment(intent: LeaseWizardIntent.UploadInventoryAttachment) {
+        val session = sessionStorage?.loadSession() ?: return
+        val storage = storageRepository ?: return
+
+        viewModelScope.launch {
+            updateState { it.copy(isUploadingInventoryAttachment = true, errorMessage = null) }
+            val extension = intent.fileName.substringAfterLast(".", "jpg")
+            val uploadResult = storage.uploadDocumentToR2(
+                bytes = intent.bytes,
+                mimeType = intent.mimeType,
+                extension = extension,
+                token = session.token
+            )
+            uploadResult.onSuccess { publicUrl ->
+                val attachment = InventoryAttachment(
+                    id = "att_${kotlin.random.Random.nextInt(1000, 9999)}",
+                    name = intent.fileName,
+                    url = publicUrl,
+                    isPdf = intent.mimeType.contains("pdf", ignoreCase = true) || extension.equals("pdf", ignoreCase = true)
+                )
+                updateState { s ->
+                    val isExit = s.selectedInventoryTab == InventoryTab.EXIT
+                    val updated = s.rooms.map { r ->
+                        if (r.id == intent.roomId) {
+                            val newItems = r.items.map { item ->
+                                if (item.id == intent.itemId) {
+                                    if (isExit) {
+                                        item.copy(
+                                            exitAttachments = item.exitAttachments + attachment,
+                                            isObservationExpanded = true
+                                        )
+                                    } else {
+                                        item.copy(
+                                            entryAttachments = item.entryAttachments + attachment,
+                                            isObservationExpanded = true
+                                        )
+                                    }
+                                } else item
+                            }
+                            r.copy(items = newItems)
+                        } else r
+                    }
+                    s.copy(isUploadingInventoryAttachment = false, rooms = updated)
+                }
+            }.onFailure { err ->
+                updateState { it.copy(isUploadingInventoryAttachment = false, errorMessage = err.message) }
+            }
+        }
+    }
+
+    private fun handleRemoveInventoryAttachment(roomId: String, itemId: String, attachmentId: String) {
+        updateState { s ->
+            val isExit = s.selectedInventoryTab == InventoryTab.EXIT
+            val updated = s.rooms.map { r ->
+                if (r.id == roomId) {
+                    val newItems = r.items.map { item ->
+                        if (item.id == itemId) {
+                            if (isExit) {
+                                item.copy(exitAttachments = item.exitAttachments.filterNot { it.id == attachmentId })
+                            } else {
+                                item.copy(entryAttachments = item.entryAttachments.filterNot { it.id == attachmentId })
+                            }
+                        } else item
+                    }
+                    r.copy(items = newItems)
+                } else r
+            }
+            s.copy(rooms = updated)
+        }
+    }
+
+    private fun handleSaveInventoryDraft() {
+        val state = uiState.value
+        val leaseId = state.draftLeaseId ?: return
+        val session = sessionStorage?.loadSession() ?: return
+        val inspections = inspectionUseCases ?: return
+
+        viewModelScope.launch {
+            updateState { it.copy(isSavingStep = true, errorMessage = null) }
+            val isExit = state.selectedInventoryTab == InventoryTab.EXIT
+            val type = if (isExit) InspectionTypeDto.MOVE_OUT else InspectionTypeDto.MOVE_IN
+            val reportId = if (isExit) state.exitInspectionReportId else state.entryInspectionReportId
+
+            val reportItems = state.rooms.flatMap { room ->
+                val category = when (room.roomType) {
+                    InventoryRoomType.LIVING_ROOM -> InspectionItemCategoryDto.ROOM_LIVING_ROOM
+                    InventoryRoomType.KITCHEN -> InspectionItemCategoryDto.ROOM_KITCHEN
+                    InventoryRoomType.BEDROOM -> InspectionItemCategoryDto.ROOM_BEDROOM
+                    InventoryRoomType.BATHROOM -> InspectionItemCategoryDto.ROOM_BATHROOM
+                    InventoryRoomType.WC -> InspectionItemCategoryDto.ROOM_BATHROOM
+                    InventoryRoomType.BALCONY -> InspectionItemCategoryDto.ROOM_BALCONY
+                    InventoryRoomType.CORRIDOR ->InspectionItemCategoryDto.ROOM_CORRIDOR
+                    else -> InspectionItemCategoryDto.OTHER
+                }
+                room.items.map { item ->
+                    val cond = if (isExit) item.exitCondition ?: InventoryCondition.GOOD else item.entryCondition ?: InventoryCondition.GOOD
+                    val obs = if (isExit) item.exitObservations else item.entryObservations
+                    val photos = if (isExit) item.exitAttachments.map { it.url } else item.entryAttachments.map { it.url }
+                    InspectionReportItemDto(
+                        category = category,
+                        name = "${room.name} — ${item.name}",
+                        condition = cond.toRatingDto(),
+                        observations = obs.ifBlank { null },
+                        photoUrls = photos
+                    )
+                }
+            }
+
+            if (reportId != null) {
+                val updateReq = InspectionReportUpdateRequest(
+                    items = reportItems
+                )
+                inspections.updateInspection(session.token, reportId, updateReq)
+                    .onSuccess {
+                        updateState { s -> s.copy(isSavingStep = false) }
+                        emitEffect(LeaseWizardEffect.ShowToast("État des lieux enregistré en brouillon."))
+                    }
+                    .onFailure { err ->
+                        updateState { s -> s.copy(isSavingStep = false, errorMessage = err.message) }
+                    }
+            } else {
+                val createReq = InspectionReportCreateRequest(
+                    leaseId = leaseId,
+                    type = type,
+                    inspectionDate = Clock.System.now().toString().substringBefore("T"),
+                    electricityMeterIndex = 0.0,
+                    items = reportItems
+                )
+                inspections.createInspection(session.token, createReq)
+                    .onSuccess { created ->
+                        updateState { s ->
+                            if (isExit) s.copy(isSavingStep = false, exitInspectionReportId = created.id)
+                            else s.copy(isSavingStep = false, entryInspectionReportId = created.id)
+                        }
+                        emitEffect(LeaseWizardEffect.ShowToast("État des lieux enregistré en brouillon."))
+                    }
+                    .onFailure { err ->
+                        updateState { s -> s.copy(isSavingStep = false, errorMessage = err.message) }
+                    }
+            }
+        }
+    }
+
+    private fun handleSubmitInventoryStep() {
+        val state = uiState.value
+        val leaseId = state.draftLeaseId ?: return
+        val session = sessionStorage?.loadSession() ?: return
+        val inspections = inspectionUseCases
+
+        viewModelScope.launch {
+            updateState { it.copy(isSavingStep = true, errorMessage = null) }
+            val reportItems = state.rooms.flatMap { room ->
+                val category = when (room.roomType) {
+                    InventoryRoomType.LIVING_ROOM -> InspectionItemCategoryDto.ROOM_LIVING_ROOM
+                    InventoryRoomType.KITCHEN -> InspectionItemCategoryDto.ROOM_KITCHEN
+                    InventoryRoomType.BEDROOM -> InspectionItemCategoryDto.ROOM_BEDROOM
+                    InventoryRoomType.BATHROOM -> InspectionItemCategoryDto.ROOM_BATHROOM
+                    InventoryRoomType.WC -> InspectionItemCategoryDto.ROOM_BATHROOM
+                    InventoryRoomType.BALCONY -> InspectionItemCategoryDto.ROOM_BALCONY
+                    InventoryRoomType.CORRIDOR -> InspectionItemCategoryDto.ROOM_CORRIDOR
+                    else -> InspectionItemCategoryDto.OTHER
+                }
+                room.items.map { item ->
+                    val cond = item.entryCondition ?: InventoryCondition.GOOD
+                    InspectionReportItemDto(
+                        category = category,
+                        name = "${room.name} — ${item.name}",
+                        condition = cond.toRatingDto(),
+                        observations = item.entryObservations.ifBlank { null },
+                        photoUrls = item.entryAttachments.map { it.url }
+                    )
+                }
+            }
+
+            if (inspections != null && reportItems.isNotEmpty()) {
+                val createReq = InspectionReportCreateRequest(
+                    leaseId = leaseId,
+                    type = InspectionTypeDto.MOVE_IN,
+                    inspectionDate = Clock.System.now().toString().substringBefore("T"),
+                    electricityMeterIndex = 0.0,
+                    items = reportItems
+                )
+                inspections.createInspection(session.token, createReq)
+            }
+
+            updateState { s ->
+                val updated = s.copy(
+                    isSavingStep = false,
+                    hasEntryInventory = true,
+                    currentStep = WizardStep.SIGNATURE,
+                    savedSteps = s.savedSteps + WizardStep.INVENTORY
+                )
+                recalculateCompletionAndStatuses(updated, completed = WizardStep.INVENTORY)
+            }
+        }
+    }
+
+    private fun handleFinalizeLeaseClosure() {
+        val state = uiState.value
+        val leaseId = state.draftLeaseId ?: return
+        val session = sessionStorage?.loadSession() ?: return
+        val inspections = inspectionUseCases
+        val updateStatus = updateLeaseStatusUseCase
+
+        viewModelScope.launch {
+            updateState { it.copy(isSavingStep = true, errorMessage = null) }
+
+            if (inspections != null && state.rooms.isNotEmpty()) {
+                val reportItems = state.rooms.flatMap { room ->
+                    val category = when (room.roomType) {
+                        InventoryRoomType.LIVING_ROOM -> InspectionItemCategoryDto.ROOM_LIVING_ROOM
+                        InventoryRoomType.KITCHEN -> InspectionItemCategoryDto.ROOM_KITCHEN
+                        InventoryRoomType.BEDROOM -> InspectionItemCategoryDto.ROOM_BEDROOM
+                        InventoryRoomType.BATHROOM -> InspectionItemCategoryDto.ROOM_BATHROOM
+                        InventoryRoomType.WC -> InspectionItemCategoryDto.ROOM_BATHROOM
+                        InventoryRoomType.BALCONY -> InspectionItemCategoryDto.ROOM_BALCONY
+                        InventoryRoomType.CORRIDOR -> InspectionItemCategoryDto.ROOM_CORRIDOR
+                        else -> InspectionItemCategoryDto.OTHER
+                    }
+                    room.items.map { item ->
+                        val cond = item.exitCondition ?: InventoryCondition.GOOD
+                        InspectionReportItemDto(
+                            category = category,
+                            name = "${room.name} — ${item.name}",
+                            condition = cond.toRatingDto(),
+                            observations = item.exitObservations.ifBlank { null },
+                            photoUrls = item.exitAttachments.map { it.url }
+                        )
+                    }
+                }
+                val createReq = InspectionReportCreateRequest(
+                    leaseId = leaseId,
+                    type = InspectionTypeDto.MOVE_OUT,
+                    inspectionDate = Clock.System.now().toString().substringBefore("T"),
+                    electricityMeterIndex = 0.0,
+                    items = reportItems
+                )
+                inspections.createInspection(session.token, createReq)
+            }
+
+            if (updateStatus != null) {
+                updateStatus(session.token, leaseId, LeaseStatusDto.TERMINATED)
+                    .onSuccess { finalized ->
+                        updateState { s ->
+                            s.copy(
+                                isSavingStep = false,
+                                leaseStatus = LeaseStatusDto.TERMINATED
+                            )
+                        }
+                        emitEffect(LeaseWizardEffect.LeaseFinalizedSuccess(finalized))
+                    }
+                    .onFailure { err ->
+                        updateState { s -> s.copy(isSavingStep = false, errorMessage = err.message) }
+                    }
+            } else {
+                updateState { s -> s.copy(isSavingStep = false) }
+                emitEffect(LeaseWizardEffect.NavigateBack)
+            }
         }
     }
 }

@@ -322,6 +322,7 @@ fun UnitsScreen(
                             draftLeaseId = key.draftLeaseId,
                             residenceId = uiState.activeResidence?.residenceId ?: activeResidence?.residenceId,
                             currencySymbol = uiState.currencySymbol,
+                            isClosureMode = key.isClosureMode,
                             onNavigateBack = {
                                 val currentResidenceId = uiState.activeResidence?.residenceId ?: activeResidence?.residenceId
                                 if (currentResidenceId != null) {
@@ -386,7 +387,18 @@ fun UnitsScreen(
                                 }
                             },
                             onTerminateClick = {
-                                leasesViewModel.onIntent(com.resid.manager.features.leases.mvi.LeasesIntent.SetShowTerminateConfirmation(true))
+                                val currentLease = leasesUiState.selectedLeaseForDetail
+                                if (currentLease != null) {
+                                    navigator.push(
+                                        UnitsNavKey.CreateLease(
+                                            unitId = currentLease.residenceUnitId,
+                                            draftLeaseId = currentLease.id,
+                                            isClosureMode = true
+                                        )
+                                    )
+                                } else {
+                                    leasesViewModel.onIntent(com.resid.manager.features.leases.mvi.LeasesIntent.SetShowTerminateConfirmation(true))
+                                }
                             },
                             goBack = {
                                 if (currentResidenceId != null) {

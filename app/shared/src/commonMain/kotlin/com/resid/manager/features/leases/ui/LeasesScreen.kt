@@ -122,7 +122,18 @@ fun LeasesScreen(
                                 viewModel.onIntent(LeasesIntent.UpdateStatus(leaseId, status))
                             },
                             onTerminateClick = {
-                                viewModel.onIntent(LeasesIntent.SetShowTerminateConfirmation(true))
+                                val currentLease = uiState.selectedLeaseForDetail
+                                if (currentLease != null) {
+                                    navigator.push(
+                                        LeasesNavKey.CreateLease(
+                                            unitId = currentLease.residenceUnitId,
+                                            draftLeaseId = currentLease.id,
+                                            isClosureMode = true
+                                        )
+                                    )
+                                } else {
+                                    viewModel.onIntent(LeasesIntent.SetShowTerminateConfirmation(true))
+                                }
                             },
                             goBack = { navigator.popBack() },
                             onBackClick = {
@@ -138,6 +149,7 @@ fun LeasesScreen(
                             currencySymbol = uiState.currencySymbol,
                             draftLeaseId = key.draftLeaseId ?: uiState.draftLeaseId,
                             initialResidenceUnitId = key.unitId.ifBlank { null },
+                            isClosureMode = key.isClosureMode,
                             onNavigateBack = {
                                 viewModel.onIntent(LeasesIntent.Refresh)
                                 navigator.popBack()

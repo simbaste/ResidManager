@@ -14,6 +14,7 @@ sealed interface LeasesNavKey : NavKey {
     @Serializable
     data class CreateLease(
         val unitId: String = "",
-        val draftLeaseId: String? = null
+        val draftLeaseId: String? = null,
+        val isClosureMode: Boolean = false
     ) : LeasesNavKey
 }
